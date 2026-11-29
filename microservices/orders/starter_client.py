@@ -1,8 +1,8 @@
-"""Complete this adapter in the lab. The HTTP and trace helpers are provided."""
+"""Complete this Inventory HTTP adapter in the lab."""
 
 from urllib.error import URLError
 
-from common import InventoryUnavailable, RESERVE_TIMEOUT, call
+from workshop_core.common import InventoryUnavailable, RESERVE_TIMEOUT, call
 
 
 def reserve(base_url, payload, checkout_span, slow=False):

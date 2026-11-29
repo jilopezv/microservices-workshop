@@ -8,7 +8,8 @@ from tempfile import TemporaryDirectory
 from urllib.error import URLError
 from urllib.parse import quote
 
-from common import DATA, INVENTORY_URL, ORDERS_URL, Span, call
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from workshop_core.common import DATA, INVENTORY_URL, ORDERS_URL, Span, call
 
 
 def print_result(status, body):
@@ -16,11 +17,11 @@ def print_result(status, body):
 
 
 def baseline_demo():
-    from orders import baseline
+    from monolith.app import create_checkout
 
     payload = {"order_id": "baseline-01", "sku": "CAP", "quantity": 2}
     with TemporaryDirectory(prefix="checkout-baseline-") as directory:
-        orders, inventory = baseline(Path(directory))
+        orders, inventory = create_checkout(Path(directory), inventory_service="baseline-inventory")
         print(f"One process | CAP before: {inventory.remaining('CAP')}")
         status, body = orders.checkout(payload, Span.start())
         print(f"Checkout: {body['status']} | CAP after: {inventory.remaining('CAP')}")

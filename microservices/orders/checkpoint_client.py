@@ -1,8 +1,8 @@
-"""A working adapter for the facilitator checkpoint."""
+"""Working Inventory HTTP adapter for the facilitator checkpoint."""
 
 from urllib.error import URLError
 
-from common import InventoryUnavailable, RESERVE_TIMEOUT, call
+from workshop_core.common import InventoryUnavailable, RESERVE_TIMEOUT, call
 
 
 def reserve(base_url, payload, checkout_span, slow=False):

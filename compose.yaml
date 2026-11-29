@@ -4,13 +4,15 @@ services:
   inventory:
     build:
       context: .
-      target: inventory
+      dockerfile: microservices/inventory/Dockerfile
       args:
         RELEASE_SHA: ${RELEASE_SHA:-local}
+    environment:
+      WORKSHOP_RESET_ENABLED: "${WORKSHOP_RESET_ENABLED:-1}"
     volumes:
       - inventory-data:/data
     healthcheck:
-      test: ["CMD", "python", "-c", "from common import call; assert call('http://127.0.0.1:8766/health')[0] == 200"]
+      test: ["CMD", "python", "-c", "from urllib.request import ProxyHandler, build_opener; assert build_opener(ProxyHandler({})).open('http://127.0.0.1:8766/health', timeout=2).status == 200"]
       interval: 2s
       timeout: 3s
       retries: 15
@@ -18,27 +20,38 @@ services:
   orders:
     build:
       context: .
-      target: orders
+      dockerfile: microservices/orders/Dockerfile
+    environment:
+      WORKSHOP_RESET_ENABLED: "${WORKSHOP_RESET_ENABLED:-1}"
     volumes:
       - orders-data:/data
     depends_on:
       inventory:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "from common import call; assert call('http://127.0.0.1:8765/health')[0] == 200"]
+      test: ["CMD", "python", "-c", "from urllib.request import ProxyHandler, build_opener; assert build_opener(ProxyHandler({})).open('http://127.0.0.1:8765/health', timeout=2).status == 200"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  monolith:
+    build:
+      context: .
+      dockerfile: monolith/Dockerfile
+    environment:
+      WORKSHOP_RESET_ENABLED: "${WORKSHOP_RESET_ENABLED:-1}"
+    volumes:
+      - monolith-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import ProxyHandler, build_opener; assert build_opener(ProxyHandler({})).open('http://127.0.0.1:8767/health', timeout=2).status == 200"]
       interval: 2s
       timeout: 3s
       retries: 15
 
   frontend:
-    build:
-      context: .
-      target: frontend
+    build: ./frontend
     ports:
       - "127.0.0.1:${WORKSHOP_PORT:-8080}:80"
-    depends_on:
-      orders:
-        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
       interval: 2s
@@ -48,3 +61,4 @@ services:
 volumes:
   inventory-data:
   orders-data:
+  monolith-data:

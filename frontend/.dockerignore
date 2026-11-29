@@ -1,0 +1,10 @@
+**
+!index.html
+!app.js
+!styles.css
+!nginx.conf
+!package.json
+!package-lock.json
+!docs/
+!docs/index.html
+!docs/swagger.js

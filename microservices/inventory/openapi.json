@@ -1,0 +1,396 @@
+{
+  "openapi": "3.1.2",
+  "info": {
+    "title": "Inventory API",
+    "version": "1.0.0",
+    "description": "The Inventory service owns stock counts and reservation decisions."
+  },
+  "servers": [
+    {
+      "url": ".",
+      "description": "Base path of this service"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Read service health",
+        "responses": {
+          "200": {
+            "description": "The process is responding.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stock/{sku}": {
+      "get": {
+        "operationId": "getStock",
+        "summary": "Read available stock",
+        "parameters": [
+          {
+            "name": "sku",
+            "in": "path",
+            "required": true,
+            "description": "Case-sensitive SKU. The workshop seeds CAP and CONTRACT.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "example": "CAP"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Available units for the requested SKU.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stock"
+                },
+                "example": {
+                  "sku": "CAP",
+                  "available": 10
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The SKU is unknown.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reservations": {
+      "post": {
+        "operationId": "reserveStock",
+        "summary": "Reserve stock or replay a decision",
+        "description": "Inventory stores the decision under the order ID. Repeating the same SKU and quantity returns that decision without changing stock again. A different SKU or quantity for that ID returns 409.",
+        "parameters": [
+          {
+            "name": "traceparent",
+            "in": "header",
+            "description": "Optional W3C Trace Context header from the caller.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Lab-Delay",
+            "in": "header",
+            "description": "Set to 1 to delay the reply by 1.5 seconds after a new successful reservation commits. Replays and declines are returned without this delay.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderInput"
+              },
+              "example": {
+                "order_id": "docs-reservation-01",
+                "sku": "CONTRACT",
+                "quantity": 1
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A new or stored reservation decision. An unknown SKU or insufficient stock produces a decline.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReservationResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrder"
+          },
+          "409": {
+            "description": "The order ID was already used with a different SKU or quantity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderConflict"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reset": {
+      "post": {
+        "operationId": "resetDemo",
+        "summary": "Reset workshop demo data",
+        "description": "Reset Inventory reservations and restore CAP and CONTRACT stock to 10 units each. Orders calls this endpoint directly. From the frontend gateway, use the Orders reset endpoint to reset the full microservices demo.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetConfirmation"
+              },
+              "example": {
+                "confirm": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Demo data reset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Send application/json with confirm set to true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Reset is disabled or this request must go through the Orders reset route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The reset did not complete. Retry the reset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetIncomplete"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Health": {
+        "type": "object",
+        "required": [
+          "service",
+          "release",
+          "release_note",
+          "pid",
+          "reset_enabled"
+        ],
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "inventory"
+            ]
+          },
+          "release": {
+            "type": "string"
+          },
+          "release_note": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reset_enabled": {
+            "type": "boolean",
+            "description": "Whether this service has the workshop reset enabled."
+          }
+        }
+      },
+      "Stock": {
+        "type": "object",
+        "required": [
+          "sku",
+          "available"
+        ],
+        "properties": {
+          "sku": {
+            "type": "string"
+          },
+          "available": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "NotFound": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "not_found"
+            ]
+          }
+        }
+      },
+      "OrderInput": {
+        "type": "object",
+        "required": [
+          "order_id",
+          "sku",
+          "quantity"
+        ],
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Idempotency key for this checkout or reservation."
+          },
+          "sku": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Case-sensitive stock keeping unit, such as CAP or CONTRACT."
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "ReservationResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OrderInput"
+          },
+          {
+            "type": "object",
+            "required": [
+              "decision"
+            ],
+            "properties": {
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "reserved",
+                  "declined"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "OrderConflict": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "order_id_conflict"
+            ]
+          }
+        }
+      },
+      "ResetConfirmation": {
+        "type": "object",
+        "required": [
+          "confirm"
+        ],
+        "properties": {
+          "confirm": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      },
+      "ResetResult": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "reset"
+          }
+        }
+      },
+      "ResetIncomplete": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "const": "reset_incomplete"
+          }
+        }
+      }
+    },
+    "responses": {
+      "InvalidOrder": {
+        "description": "The body must be valid JSON with a nonempty order ID and SKU, and an integer quantity from 1 to 1,000,000.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Expected order_id, sku and a positive integer quantity"
+            }
+          }
+        }
+      }
+    }
+  }
+}

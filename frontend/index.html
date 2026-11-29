@@ -11,25 +11,40 @@
 <body>
   <header class="masthead">
     <div class="frame masthead-content">
-      <p class="section-label">Microservices workshop</p>
+      <div class="masthead-top">
+        <p class="section-label">Microservices workshop</p>
+        <a href="/docs/">API docs</a>
+      </div>
       <h1>Inventory reservation</h1>
     </div>
   </header>
 
   <main class="frame">
+    <div class="mode-control">
+      <label for="checkout-mode">Checkout mode</label>
+      <select id="checkout-mode" aria-describedby="mode-detail">
+        <option value="microservices" selected>Microservices</option>
+        <option value="monolith">Monolith</option>
+      </select>
+      <p id="mode-detail">Orders calls Inventory over HTTP. Each mode has its own stock and orders.</p>
+    </div>
     <section class="overview" aria-label="Inventory overview">
       <div>
         <p class="section-label">Available stock · CAP</p>
         <p class="stock" id="stock">—</p>
       </div>
       <div>
-        <p class="section-label">Inventory release</p>
+        <p class="section-label" id="release-label">Inventory release</p>
         <p class="release-note" id="release-note">Loading…</p>
         <p class="version" id="release"></p>
       </div>
-      <button id="refresh" class="secondary" type="button">Refresh inventory</button>
+      <div class="inventory-actions">
+        <button id="refresh" class="secondary" type="button">Refresh inventory</button>
+        <button id="reset-demo" class="secondary" type="button" hidden>Reset demo data</button>
+      </div>
     </section>
     <p class="inventory-error" id="inventory-error" role="status" hidden></p>
+    <p class="reset-status" id="reset-status" role="status" hidden></p>
 
     <div class="checkout-layout">
       <section aria-labelledby="checkout-heading">
@@ -47,7 +62,7 @@
                 <input id="quantity" name="quantity" type="number" min="1" max="1000000" value="2" required>
               </label>
             </div>
-            <label class="checkbox">
+            <label class="checkbox" id="timeout-option">
               <input id="slow-response" type="checkbox">
               Simulate a timeout after reservation
             </label>
@@ -73,5 +88,15 @@
       </section>
     </div>
   </main>
+  <dialog id="reset-dialog" aria-labelledby="reset-heading" aria-describedby="reset-description">
+    <form method="dialog">
+      <h2 id="reset-heading">Reset demo data?</h2>
+      <p id="reset-description"></p>
+      <div class="actions">
+        <button class="secondary" value="cancel" autofocus>Cancel</button>
+        <button class="danger" value="reset">Reset data</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

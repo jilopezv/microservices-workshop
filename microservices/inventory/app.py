@@ -1,59 +1,29 @@
-"""Inventory owns reservation decisions and stock changes."""
+"""Inventory HTTP service for stock reads and reservation requests."""
 
 import argparse
 import os
 import signal
 import sqlite3
+import sys
 import time
-from contextlib import closing
+from pathlib import Path
 
-from common import DATA, Handler, LocalServer, Span
+# IDEs can launch this file as a script instead of as a package module.
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from workshop_core.common import DATA, RESET_ENABLED, Handler, LocalServer, Span, load_openapi
+from workshop_core.inventory import Inventory
 
 DEMO_RELEASE_NOTE = "Workshop v1"
-
-
-class Inventory:
-    def __init__(self, path):
-        self.path = path
-        path.parent.mkdir(exist_ok=True, parents=True)
-        with closing(sqlite3.connect(path)) as db, db:
-            db.executescript("""
-                CREATE TABLE IF NOT EXISTS stock (sku TEXT PRIMARY KEY, available INTEGER);
-                CREATE TABLE IF NOT EXISTS reservations (
-                    order_id TEXT PRIMARY KEY, sku TEXT, quantity INTEGER, decision TEXT
-                );
-                INSERT OR IGNORE INTO stock VALUES ('CAP', 10), ('CONTRACT', 10);
-            """)
-
-    def remaining(self, sku):
-        with closing(sqlite3.connect(self.path)) as db:
-            row = db.execute("SELECT available FROM stock WHERE sku = ?", (sku,)).fetchone()
-            return row[0] if row else None
-
-    def reserve(self, payload):
-        order_id, sku, quantity = (payload[k] for k in ("order_id", "sku", "quantity"))
-        with closing(sqlite3.connect(self.path)) as db, db:
-            db.execute("BEGIN IMMEDIATE")
-            saved = db.execute(
-                "SELECT sku, quantity, decision FROM reservations WHERE order_id = ?", (order_id,)
-            ).fetchone()
-            if saved:
-                if saved[:2] != (sku, quantity):
-                    return 409, {"error": "order_id_conflict"}, "key_conflict"
-                return 200, {**payload, "decision": saved[2]}, "reservation_replayed"
-            changed = db.execute(
-                "UPDATE stock SET available = available - ? WHERE sku = ? AND available >= ?",
-                (quantity, sku, quantity),
-            ).rowcount
-            decision = "reserved" if changed else "declined"
-            db.execute("INSERT INTO reservations VALUES (?, ?, ?, ?)", (order_id, sku, quantity, decision))
-            return 200, {**payload, "decision": decision}, "reservation_committed"
 
 
 def serve(port, release, host="127.0.0.1"):
     store = Inventory(DATA / "inventory.sqlite")
 
     class InventoryHandler(Handler):
+        openapi_document = load_openapi(__file__)
+
         def do_GET(self):
             if self.path == "/health":
                 return self.reply(200, {
@@ -61,15 +31,25 @@ def serve(port, release, host="127.0.0.1"):
                     "release": release,
                     "release_note": DEMO_RELEASE_NOTE,
                     "pid": os.getpid(),
+                    "reset_enabled": RESET_ENABLED,
                 })
             if self.path.startswith("/stock/"):
                 sku = self.path.removeprefix("/stock/")
                 available = store.remaining(sku)
                 if available is not None:
                     return self.reply(200, {"sku": sku, "available": available})
-            self.reply(404, {"error": "not_found"})
+            super().do_GET()
 
         def do_POST(self):
+            if self.path == "/reset":
+                if not self.confirm_reset():
+                    return
+                try:
+                    store.reset()
+                except sqlite3.Error:
+                    return self.reply(503, {"error": "reset_incomplete"})
+                return self.reply(200, {"status": "reset"})
+
             if self.path != "/reservations":
                 return self.reply(404, {"error": "not_found"})
             payload = self.reservation_payload()

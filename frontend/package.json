@@ -1,0 +1,13 @@
+{
+  "name": "microservices-workshop",
+  "private": true,
+  "scripts": {
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  },
+  "dependencies": {
+    "swagger-ui-dist": "5.36.0"
+  }
+}

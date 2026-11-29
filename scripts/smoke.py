@@ -7,8 +7,8 @@ from pathlib import Path
 from urllib.error import URLError
 from uuid import uuid4
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "inventory-lab"))
-from common import LOCAL_HTTP, call
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from workshop_core.common import LOCAL_HTTP, call
 
 
 def require(condition, detail):

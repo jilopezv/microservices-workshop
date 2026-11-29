@@ -1,0 +1,382 @@
+{
+  "openapi": "3.1.2",
+  "info": {
+    "title": "Orders API",
+    "version": "1.0.0",
+    "description": "The Orders service records checkout state and reserves stock by calling Inventory over HTTP."
+  },
+  "servers": [
+    {
+      "url": ".",
+      "description": "Base path of this service"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Read service health",
+        "responses": {
+          "200": {
+            "description": "The process is responding.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/checkout": {
+      "post": {
+        "operationId": "checkout",
+        "summary": "Place or retry an order",
+        "description": "Reusing the same order ID, SKU and quantity returns the saved outcome once it is final. Changing the SKU or quantity for that ID returns 409. If Inventory does not return a decision, retry the same payload without the delay header to recover a pending order.",
+        "parameters": [
+          {
+            "name": "X-Lab-Delay",
+            "in": "header",
+            "description": "Set to 1 to delay the Inventory reply after a new successful reservation. Orders stops waiting after 0.5 seconds. Omit for a normal checkout or retry.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderInput"
+              },
+              "example": {
+                "order_id": "docs-checkout-01",
+                "sku": "CONTRACT",
+                "quantity": 1
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Checkout is confirmed or declined. A business decline still returns HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidOrder"
+          },
+          "409": {
+            "description": "The order ID conflicts with an existing order, or an incomplete demo reset must be retried before checkout.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/OrderConflict"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ResetIncomplete"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "Orders was started with --starter and the lab adapter is unfinished. Complete the adapter or restart Orders with the default checkpoint adapter, then retry the same order.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingCheckout"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Orders could not reach Inventory. The order remains pending.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingCheckout"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Orders timed out waiting for Inventory. Inventory may already have committed the reservation. The order remains pending.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingCheckout"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reset": {
+      "post": {
+        "operationId": "resetDemo",
+        "summary": "Reset workshop demo data",
+        "description": "Clear Orders data and ask Inventory to reset reservations and restore CAP and CONTRACT stock to 10 units each.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetConfirmation"
+              },
+              "example": {
+                "confirm": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Demo data reset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Send application/json with confirm set to true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workshop reset is disabled. For a local IDE run, set WORKSHOP_RESET_ENABLED=1 in both the Orders and Inventory run configurations and restart those services.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The reset did not complete. Retry the reset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetIncomplete"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Health": {
+        "type": "object",
+        "required": [
+          "service",
+          "pid",
+          "reset_enabled"
+        ],
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "orders"
+            ]
+          },
+          "pid": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reset_enabled": {
+            "type": "boolean",
+            "description": "Whether this service has the workshop reset enabled."
+          }
+        }
+      },
+      "OrderInput": {
+        "type": "object",
+        "required": [
+          "order_id",
+          "sku",
+          "quantity"
+        ],
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Idempotency key for this checkout or reservation."
+          },
+          "sku": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Case-sensitive stock keeping unit, such as CAP or CONTRACT."
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "CheckoutResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OrderInput"
+          },
+          {
+            "type": "object",
+            "required": [
+              "status",
+              "trace_id"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "confirmed",
+                  "declined"
+                ]
+              },
+              "trace_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{32}$"
+              }
+            }
+          }
+        ]
+      },
+      "OrderConflict": {
+        "type": "object",
+        "required": [
+          "error",
+          "trace_id"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "order_id_conflict"
+            ]
+          },
+          "trace_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          }
+        }
+      },
+      "PendingCheckout": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OrderInput"
+          },
+          {
+            "type": "object",
+            "required": [
+              "status",
+              "trace_id",
+              "error"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending"
+                ]
+              },
+              "trace_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{32}$"
+              },
+              "error": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "ResetConfirmation": {
+        "type": "object",
+        "required": [
+          "confirm"
+        ],
+        "properties": {
+          "confirm": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      },
+      "ResetResult": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "const": "reset"
+          }
+        }
+      },
+      "ResetIncomplete": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "const": "reset_incomplete"
+          }
+        }
+      }
+    },
+    "responses": {
+      "InvalidOrder": {
+        "description": "The body must be valid JSON with a nonempty order ID and SKU, and an integer quantity from 1 to 1,000,000.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "Expected order_id, sku and a positive integer quantity"
+            }
+          }
+        }
+      }
+    }
+  }
+}

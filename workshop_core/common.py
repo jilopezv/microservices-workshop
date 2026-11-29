@@ -1,4 +1,4 @@
-"""Local HTTP and trace helpers supplied with the workshop."""
+"""Shared local HTTP and trace helpers for the workshop."""
 
 import json
 import os
@@ -13,6 +13,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 from uuid import uuid4
 
 DATA = Path(os.environ.get("LAB_DATA_DIR", ".lab"))
+RESET_ENABLED = os.environ.get("WORKSHOP_RESET_ENABLED") == "1"
 ORDERS_URL = "http://127.0.0.1:8765"
 INVENTORY_URL = "http://127.0.0.1:8766"
 RESERVE_TIMEOUT = 0.5
@@ -77,9 +78,20 @@ class LocalServer(ThreadingHTTPServer):
         self.server_name, self.server_port = self.server_address
 
 
+def load_openapi(app_file):
+    return json.loads(Path(app_file).with_name("openapi.json").read_text(encoding="utf-8"))
+
+
 class Handler(BaseHTTPRequestHandler):
+    openapi_document = None
+
     def log_message(self, *_):
         pass
+
+    def do_GET(self):
+        if self.path == "/openapi.json" and self.openapi_document is not None:
+            return self.reply(200, self.openapi_document)
+        self.reply(404, {"error": "not_found"})
 
     def reply(self, status, value):
         data = json.dumps(value).encode()
@@ -93,9 +105,30 @@ class Handler(BaseHTTPRequestHandler):
             # A lab caller can time out before the provider sends its response.
             pass
 
+    def read_json(self, *, max_bytes=None):
+        length = int(self.headers.get("Content-Length", 0))
+        if length < 0 or (max_bytes is not None and length > max_bytes):
+            raise ValueError("Invalid request body length")
+        return json.loads(self.rfile.read(length))
+
+    def confirm_reset(self):
+        if not RESET_ENABLED:
+            self.reply(403, {"error": "reset_disabled"})
+            return False
+        # A cross-origin HTML form cannot send application/json.
+        if self.headers.get_content_type() == "application/json":
+            try:
+                body = self.read_json(max_bytes=1024)
+                if isinstance(body, dict) and body.get("confirm") is True:
+                    return True
+            except ValueError:
+                pass
+        self.reply(400, {"error": "reset_confirmation_required"})
+        return False
+
     def reservation_payload(self):
         try:
-            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+            body = self.read_json()
             values = {key: body[key] for key in ("order_id", "sku", "quantity")}
             if not all(isinstance(values[key], str) and values[key] for key in ("order_id", "sku")):
                 raise ValueError
