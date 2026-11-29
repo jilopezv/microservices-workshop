@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#192b37">
+  <title>Inventory reservation</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="frame masthead-content">
+      <p class="section-label">Microservices workshop</p>
+      <h1>Inventory reservation</h1>
+    </div>
+  </header>
+
+  <main class="frame">
+    <section class="overview" aria-label="Inventory overview">
+      <div>
+        <p class="section-label">Available stock · CAP</p>
+        <p class="stock" id="stock">—</p>
+      </div>
+      <div>
+        <p class="section-label">Inventory release</p>
+        <p class="release-note" id="release-note">Loading…</p>
+        <p class="version" id="release"></p>
+      </div>
+      <button id="refresh" class="secondary" type="button">Refresh inventory</button>
+    </section>
+    <p class="inventory-error" id="inventory-error" role="status" hidden></p>
+
+    <div class="checkout-layout">
+      <section aria-labelledby="checkout-heading">
+        <h2 id="checkout-heading">Checkout</h2>
+        <form id="checkout">
+          <fieldset id="inputs">
+            <div class="fields">
+              <label>
+                Order ID
+                <input id="order-id" name="order-id" value="order-01" maxlength="100" required
+                       autocomplete="off" spellcheck="false">
+              </label>
+              <label>
+                Quantity
+                <input id="quantity" name="quantity" type="number" min="1" max="1000000" value="2" required>
+              </label>
+            </div>
+            <label class="checkbox">
+              <input id="slow-response" type="checkbox">
+              Simulate a timeout after reservation
+            </label>
+          </fieldset>
+          <div class="actions">
+            <button id="submit" type="submit">Place order</button>
+            <button id="retry" class="secondary" type="button" hidden>Retry same order</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="outcome" aria-labelledby="outcome-heading">
+        <h2 id="outcome-heading">Checkout result</h2>
+        <div role="status" aria-live="polite" aria-atomic="true">
+          <p class="result" id="result" data-status="ready">Ready for checkout</p>
+          <dl id="result-details" hidden>
+            <div><dt>Order</dt><dd id="result-order"></dd></div>
+            <div><dt>Response</dt><dd id="result-http"></dd></div>
+            <div><dt>Trace ID</dt><dd id="result-trace"></dd></div>
+          </dl>
+          <p id="result-message" class="result-message" hidden></p>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,8 @@
+**
+!inventory-lab/
+!inventory-lab/*.py
+!frontend/
+!frontend/index.html
+!frontend/app.js
+!frontend/styles.css
+!frontend/nginx.conf

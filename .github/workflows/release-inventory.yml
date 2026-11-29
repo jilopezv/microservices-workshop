@@ -1,0 +1,123 @@
+name: Release Inventory
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish_all:
+        description: Also release Orders and the frontend
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: inventory-workshop-release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Smoke test the three services
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          docker compose up --build --wait --wait-timeout 90
+          python3 scripts/smoke.py --release "$RELEASE_SHA"
+          docker compose exec -T orders python3 lab.py --inventory-url http://inventory:8766 contract
+      - name: Show service logs if checks fail
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Remove test containers and data
+        if: always()
+        run: docker compose down --volumes
+
+  publish:
+    if: github.ref == 'refs/heads/main' && vars.DOCKERHUB_USERNAME != ''
+    needs: verify
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    env:
+      REGISTRY_USER: ${{ vars.DOCKERHUB_USERNAME }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check whether this is the first release
+        id: bootstrap
+        env:
+          PUBLISH_ALL: ${{ inputs.publish_all }}
+        run: |
+          branch=$(git ls-remote origin refs/heads/deploy-minikube)
+          if [[ -z "$branch" || "$PUBLISH_ALL" == true ]]; then
+            echo "publish_all=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          username: ${{ env.REGISTRY_USER }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Publish Inventory
+        id: inventory
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: inventory
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.REGISTRY_USER }}/workshop-inventory:${{ github.sha }}
+          build-args: RELEASE_SHA=${{ github.sha }}
+      - name: Publish Orders
+        id: orders
+        if: steps.bootstrap.outputs.publish_all == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: orders
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.REGISTRY_USER }}/workshop-orders:${{ github.sha }}
+      - name: Publish the frontend
+        id: frontend
+        if: steps.bootstrap.outputs.publish_all == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: frontend
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.REGISTRY_USER }}/workshop-frontend:${{ github.sha }}
+      - name: Record image digests for Argo CD
+        env:
+          INVENTORY_DIGEST: ${{ steps.inventory.outputs.digest }}
+          ORDERS_DIGEST: ${{ steps.orders.outputs.digest }}
+          FRONTEND_DIGEST: ${{ steps.frontend.outputs.digest }}
+        run: |
+          git fetch --no-tags origin refs/heads/main
+          if [[ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]]; then
+            echo "A newer source revision is on main. Its workflow owns the next deployment."
+            exit 0
+          fi
+
+          cp scripts/pin_images.py "$RUNNER_TEMP/pin-workshop-images.py"
+          branch=$(git ls-remote origin refs/heads/deploy-minikube)
+          if [[ -n "$branch" ]]; then
+            git fetch --no-tags origin refs/heads/deploy-minikube
+            git switch --detach FETCH_HEAD
+            git restore --source "$GITHUB_SHA" --staged --worktree -- gitops/base
+          fi
+          python3 "$RUNNER_TEMP/pin-workshop-images.py" gitops/kustomization.yaml \
+            --registry-user "$REGISTRY_USER" --inventory "$INVENTORY_DIGEST" \
+            --orders "$ORDERS_DIGEST" --frontend "$FRONTEND_DIGEST"
+          git add gitops
+          if git diff --cached --quiet; then
+            echo "The deployment already references these images."
+            exit 0
+          fi
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com \
+            commit -m "Deploy Inventory from $GITHUB_SHA"
+          git push origin HEAD:refs/heads/deploy-minikube

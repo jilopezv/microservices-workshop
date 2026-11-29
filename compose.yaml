@@ -1,0 +1,50 @@
+name: inventory-workshop
+
+services:
+  inventory:
+    build:
+      context: .
+      target: inventory
+      args:
+        RELEASE_SHA: ${RELEASE_SHA:-local}
+    volumes:
+      - inventory-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "from common import call; assert call('http://127.0.0.1:8766/health')[0] == 200"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  orders:
+    build:
+      context: .
+      target: orders
+    volumes:
+      - orders-data:/data
+    depends_on:
+      inventory:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from common import call; assert call('http://127.0.0.1:8765/health')[0] == 200"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  frontend:
+    build:
+      context: .
+      target: frontend
+    ports:
+      - "127.0.0.1:${WORKSHOP_PORT:-8080}:80"
+    depends_on:
+      orders:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  inventory-data:
+  orders-data:
