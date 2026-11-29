@@ -1,5 +1,24 @@
 {
   "apiVersion": "kustomize.config.k8s.io/v1beta1",
   "kind": "Kustomization",
-  "resources": ["base"]
+  "resources": [
+    "base"
+  ],
+  "images": [
+    {
+      "name": "workshop-inventory",
+      "newName": "docker.io/jilopezv1/workshop-inventory",
+      "digest": "sha256:eadfa14c1d2933db5740f7dc416b7f3afb7862418134d8d886368030cbc2cd04"
+    },
+    {
+      "name": "workshop-orders",
+      "newName": "docker.io/jilopezv1/workshop-orders",
+      "digest": "sha256:b24dcd97329ebb20206853c5113ed8075f625f64e4b181fdd4931851414b868b"
+    },
+    {
+      "name": "workshop-frontend",
+      "newName": "docker.io/jilopezv1/workshop-frontend",
+      "digest": "sha256:da6277d4f817b36a3c8e208f016159599e36af115083ce88cd6af90a64dedd58"
+    }
+  ]
 }
