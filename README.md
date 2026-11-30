@@ -223,6 +223,8 @@ The [standalone example](inventory-lab/patterns_demo.py) runs on fresh temporary
 
 **Show** the evidence from the demo. The same checkout worked in both designs. You could release Inventory separately, and the network timeout required tracing and safe recovery. Ask what kind of release constraint would make that work worthwhile.
 
+**Ask Codex** to compare the monolith with the extracted Orders and Inventory code: what the split added in code, infrastructure and failure handling, and which planned failure scenarios the demo actually showed. Use a prepared response if a live reply takes more than a minute, and check it against the demo evidence.
+
 **Say** “If Orders and Inventory can ship together, I’d keep this small app as a modular monolith. I’d split when separate releases solve a real problem the team can operate.”
 
 ### Slide 14 · 01:22–01:30 · Architecture decision and Q&A

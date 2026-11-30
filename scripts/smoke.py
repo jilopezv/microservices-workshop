@@ -16,16 +16,24 @@ def require(condition, detail):
         raise RuntimeError(detail)
 
 
-def wait_for_gateway(base_url):
+def wait_for_service(base_url, route, service):
+    # NGINX resolves upstream names at runtime and can briefly answer 502
+    # for a service that started after the gateway.
     for _ in range(30):
         try:
-            status, health = call(base_url + "/api/inventory/health", timeout=2)
-            if status == 200 and health.get("service") == "inventory":
+            status, health = call(f"{base_url}/api/{route}/health", timeout=2)
+            if status == 200 and health.get("service") == service:
                 return health
         except (OSError, ValueError):
             pass
         time.sleep(1)
-    raise RuntimeError("Inventory did not become ready through the gateway")
+    raise RuntimeError(f"{service} did not become ready through the gateway")
+
+
+def wait_for_gateway(base_url):
+    health = wait_for_service(base_url, "inventory", "inventory")
+    wait_for_service(base_url, "orders", "orders")
+    return health
 
 
 def main():
