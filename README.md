@@ -231,7 +231,7 @@ The [standalone example](inventory-lab/patterns_demo.py) runs on fresh temporary
 
 **Show** the decision slide and reserve eight minutes for questions. If the room is quiet, ask for an example of a change that must ship separately from Orders and who would recover a pending checkout.
 
-The [original Python lab](inventory-lab/README.md) also runs in three terminals with Python 3.10 or later and no Docker.
+The session is a presenter-led demo. Close by pointing attendees to the [hands-on lab](inventory-lab/README.md), shown on slide 14. In about 40 minutes in pairs, they implement the Orders adapter in `microservices/orders/starter_client.py`, release Inventory on its own, and recover a timed-out order. It runs in three terminals with Python 3.10 or later and no Docker.
 
 ## Connect the release workflow
 
