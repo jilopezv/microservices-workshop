@@ -8,7 +8,7 @@
     {
       "name": "workshop-inventory",
       "newName": "docker.io/jilopezv1/workshop-inventory",
-      "digest": "sha256:eadfa14c1d2933db5740f7dc416b7f3afb7862418134d8d886368030cbc2cd04"
+      "digest": "sha256:e3c3371bb293bdd481b682abc931241b4c974a65a49a0ea1fb28c413df9871e3"
     },
     {
       "name": "workshop-orders",
