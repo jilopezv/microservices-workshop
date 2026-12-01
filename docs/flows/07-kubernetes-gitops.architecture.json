@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Running the microservices on Kubernetes with GitOps (optional setup)",
+    "output": "07-kubernetes-gitops.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "viewBox": [1400, 660]
+  },
+  "components": [
+    { "id": "dev", "type": "external", "label": "Developer", "sublabel": "push to main", "pos": [40, 90], "size": [150, 64] },
+    { "id": "actions", "type": "backend", "label": "GitHub Actions", "sublabel": "test + publish", "pos": [280, 90], "size": [150, 64] },
+    { "id": "hub", "type": "database", "label": "Docker Hub", "sublabel": "images by digest", "pos": [540, 90], "size": [150, 64] },
+    { "id": "branch", "type": "cloud", "label": "deploy-minikube", "sublabel": "Git branch · gitops/", "pos": [280, 300], "size": [150, 64] },
+    { "id": "argocd", "type": "security", "label": "Argo CD", "sublabel": "sync + self-heal", "pos": [540, 300], "size": [150, 64] },
+    { "id": "frontend", "type": "frontend", "label": "frontend", "sublabel": "Deployment + Service", "pos": [800, 300], "size": [160, 64] },
+    { "id": "orders", "type": "backend", "label": "orders", "sublabel": "Deployment + Service", "pos": [1030, 190], "size": [160, 64] },
+    { "id": "inventory", "type": "backend", "label": "inventory", "sublabel": "Deployment + Service", "pos": [1030, 410], "size": [160, 64] },
+    { "id": "ordersdb", "type": "database", "label": "orders-data", "sublabel": "PVC 128Mi", "pos": [1230, 190], "size": [140, 64] },
+    { "id": "invdb", "type": "database", "label": "inventory-data", "sublabel": "PVC 128Mi", "pos": [1230, 410], "size": [140, 64] },
+    { "id": "browser", "type": "external", "label": "Browser", "sublabel": "port-forward :8080", "pos": [800, 540], "size": [160, 64] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Minikube cluster", "wraps": ["argocd", "frontend", "orders", "inventory", "ordersdb", "invdb"], "pad": 26 },
+    { "kind": "security-group", "label": "namespace workshop", "wraps": ["frontend", "orders", "inventory", "ordersdb", "invdb"], "pad": 14 }
+  ],
+  "connections": [
+    { "from": "dev", "to": "actions", "label": "git push", "variant": "emphasis" },
+    { "from": "actions", "to": "hub", "label": "push images", "variant": "emphasis" },
+    { "from": "actions", "to": "branch", "label": "pin digests" },
+    { "from": "branch", "to": "argocd", "label": "watch" },
+    { "from": "argocd", "to": "frontend", "label": "apply", "variant": "emphasis" },
+    { "from": "browser", "to": "frontend", "label": "HTTP" },
+    { "from": "frontend", "to": "orders", "label": "/api/orders" },
+    { "from": "frontend", "to": "inventory", "label": "/api/inventory" },
+    { "from": "orders", "to": "inventory", "label": "POST /reservations", "variant": "emphasis" },
+    { "from": "orders", "to": "ordersdb" },
+    { "from": "inventory", "to": "invdb" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Orchestration", "items": ["Kubernetes keeps each Deployment running and restarts crashed pods", "A Service gives each app a stable DNS name: inventory.workshop.svc", "Scaling means raising replicas (Orders and Inventory stay at 1 here because of their volumes)"] },
+    { "dot": "emerald", "title": "Health checks", "items": ["Each container has a readinessProbe on /health (the frontend probes /)", "Not ready means no traffic, so a restarting Inventory gets no requests", "Containers run as non-root users"] },
+    { "dot": "violet", "title": "GitOps", "items": ["Git holds the desired state: the image digests on deploy-minikube", "Argo CD applies it and undoes manual changes (self-heal)", "Rollback = revert the commit on deploy-minikube"] }
+  ]
+}

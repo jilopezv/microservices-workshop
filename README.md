@@ -120,10 +120,11 @@ Open [the live checkout](http://127.0.0.1:8082), confirm CAP stock at **10** in 
 | API gateway | [04-api-gateway.html](docs/flows/04-api-gateway.html) |
 | Façade / orchestrator | [05-facade-orchestrator.html](docs/flows/05-facade-orchestrator.html) |
 | Event-driven | [06-event-driven.html](docs/flows/06-event-driven.html) |
+| Kubernetes + GitOps (production slide) | [07-kubernetes-gitops.html](docs/flows/07-kubernetes-gitops.html) |
 
 **Say** “There is no single right shape. Pick the simplest one that solves a real problem you have.”
 
-### Slide 6 · 00:11–00:16 · The working monolith
+### Slide 6 · 00:11–00:15 · The working monolith
 
 Run the baseline from the project root.
 
@@ -135,7 +136,7 @@ python3 inventory-lab/lab.py baseline
 
 **Say** “Checkout works. Orders and Inventory already have clear responsibilities, and both ship as one application.”
 
-### Slide 7 · 00:16–00:19 · Why consider extracting Inventory?
+### Slide 7 · 00:15–00:18 · Why consider extracting Inventory?
 
 **Show** the hypothetical release calendars. Inventory needs weekly changes and Orders has a monthly release window.
 
@@ -143,7 +144,7 @@ python3 inventory-lab/lab.py baseline
 
 **Also point to** the four other reasons teams split a service out: independent scaling, failure isolation, team autonomy, and a technology per service. Today we only test independent release.
 
-### Slide 8 · 00:19–00:22 · How do you decide what becomes a service?
+### Slide 8 · 00:18–00:21 · How do you decide what becomes a service?
 
 **Show** the three heuristics: follow the business (bounded contexts such as Orders, Inventory and Payments, not technical layers), follow the teams (Conway's law: one team owns a service end to end), and follow change and data (what changes together and shares data stays together). Close with the quick test: can it be released, scaled and understood without the others?
 
@@ -151,13 +152,13 @@ python3 inventory-lab/lab.py baseline
 
 References: [Martin Fowler · Bounded Context](https://martinfowler.com/bliki/BoundedContext.html) · [Martin Fowler · Conway's Law](https://martinfowler.com/bliki/ConwaysLaw.html)
 
-### Slide 9 · 00:22–00:25 · How to migrate: the strangler fig pattern
+### Slide 9 · 00:21–00:24 · How to migrate: the strangler fig pattern
 
 **Show** the three steps: put a router in front, move one capability, repeat and retire. Our NGINX is the router, and the workshop deliberately stops at step 2. Contrast it with a big-bang rewrite, where nothing ships until everything works.
 
 Reference: [Martin Fowler · Strangler Fig Application](https://martinfowler.com/bliki/StranglerFigApplication.html)
 
-### Slide 10 · 00:25–00:29 · What changes at the boundary?
+### Slide 10 · 00:24–00:28 · What changes at the boundary?
 
 **Show** the two columns. Point to the direct call in the monolith and the HTTP call after extraction. Orders owns order status in both. Inventory owns stock and reservation decisions in both.
 
@@ -165,25 +166,25 @@ Reference: [Martin Fowler · Strangler Fig Application](https://martinfowler.com
 
 **Data across services.** No service reads another service's database. To read the other side's data, call its API or keep a local copy updated by events. There is no transaction across two databases, so changes that touch both need idempotent retries (as in this demo), a Saga, or the outbox pattern: save the change and the outgoing event in one local transaction and publish the event afterwards.
 
-### Slide 11 · 00:29–00:34 · The reservation contract
+### Slide 11 · 00:28–00:32 · The reservation contract
 
 **Show** `POST /reservations`, the order ID, SKU and quantity, and the possible decisions. Point to **409** for a conflicting reuse of the same ID.
 
 **Say** “For this checkout, the order ID is the idempotency key. Repeating the same ID and payload returns the stored reservation decision.” Ask which change would break the existing Orders version.
 
-### Slide 12 · 00:34–00:36 · Planning the extraction with Codex (optional)
+### Slide 12 · 00:32–00:34 · Planning the extraction with Codex (optional)
 
 **Show** a prepared prompt or response. The plan should keep the stock write in Inventory, put HTTP behind the Orders adapter, and test a reply that arrives after a write has committed.
 
 **Say** “We can change the call at the adapter and keep the reservation rule. What evidence would tell us whether Inventory committed before Orders timed out?”
 
-### Slide 13 · 00:36–00:41 · Checkout over HTTP
+### Slide 13 · 00:34–00:38 · Checkout over HTTP
 
 **Show** the browser after switching to **Microservices**. Its CAP stock starts at **10**. Place `order-01` for **2** with the timeout checkbox off. Point to **Confirmed**, HTTP **200**, and stock **8**. In [`checkpoint_client.py`](microservices/orders/checkpoint_client.py), point to the reservation call and deadline.
 
 **Say** “The customer gets the same result. This time Orders reaches Inventory over HTTP.”
 
-### Slide 14 · 00:41–00:48 · An Inventory-only release
+### Slide 14 · 00:38–00:44 · An Inventory-only release
 
 **Show** the current Inventory version and stock **8**. Record the Orders container ID first. In [Inventory's `app.py`](microservices/inventory/app.py), change `DEMO_RELEASE_NOTE` from `Workshop v1` to `Workshop v2`. With `main` checked out, commit just that file and push.
 
@@ -218,7 +219,7 @@ printf 'Orders before: %s\nOrders after:  %s\n' "$ORDERS_BEFORE" "$ORDERS_AFTER"
 
 If the publish job runs long, show the build in progress and deploy the prepared image from your rehearsal. If neither image is ready, continue on the healthy version and complete `release-01` so the timeout still starts at 7.
 
-### Slide 15 · 00:48–00:53 · The cost of a network timeout
+### Slide 15 · 00:44–00:49 · The cost of a network timeout
 
 Ask whether a timeout tells Orders if stock changed. Place `order-02` for **2** with **Simulate a timeout after reservation** on. **Show** HTTP **504**, **Pending**, and stock **5**.
 
@@ -230,7 +231,7 @@ docker compose logs inventory orders | grep order-02
 
 **Say** “Orders stopped waiting for a reply. The trace tells us Inventory had already committed the reservation.”
 
-### Slide 16 · 00:53–00:57 · A safe retry
+### Slide 16 · 00:49–00:53 · A safe retry
 
 Click **Retry same order**. **Show** `order-02` confirmed with HTTP **200** and stock still **5**. Run the four contract checks.
 
@@ -240,13 +241,13 @@ docker compose exec -T orders python3 inventory-lab/lab.py --inventory-url http:
 
 **Say** “Inventory recognizes the same order ID and payload and returns the stored decision. That confirms the checkout without taking another two units.”
 
-### Slide 17 · 00:57–01:00 · Waiting for an answer vs sending a message
+### Slide 17 · 00:53–00:55 · Waiting for an answer vs sending a message
 
 **Show** the synchronous and asynchronous columns. Ask how long their customers would accept a pending order.
 
 **Say** “Our checkout waits for Inventory over HTTP. A message-based checkout could return pending immediately and update the status when the reservation result arrives.”
 
-### Slide 18 · 01:00–01:04 · How services talk: protocols and messaging
+### Slide 18 · 00:55–00:59 · How services talk: protocols and messaging
 
 **Show** the five rows: REST over HTTP (what we use), gRPC, GraphQL, message queue or service bus, and event streaming. The first three make the caller wait; the last two don't. Clarify the words: a message broker is the server that stores and delivers messages, a service bus is usually a managed broker with extras such as topics and dead-letter queues, a queue delivers each message to one consumer and a topic to many.
 
@@ -254,11 +255,11 @@ docker compose exec -T orders python3 inventory-lab/lab.py --inventory-url http:
 
 References: [Microsoft · Communication in a microservice architecture](https://learn.microsoft.com/en-us/dotnet/architecture/microservices/architect-microservice-container-applications/communication-in-microservice-architecture) · [Microsoft · Interservice communication](https://learn.microsoft.com/en-us/azure/architecture/microservices/design/interservice-communication) · [gRPC introduction](https://grpc.io/docs/what-is-grpc/introduction/)
 
-### Slide 19 · 01:04–01:07 · Who coordinates the services? Gateway vs façade
+### Slide 19 · 00:59–01:02 · Who coordinates the services? Gateway vs façade
 
 **Show** the comparison. An API gateway is the front door that routes and applies shared rules such as auth and rate limits; our NGINX is a minimal one. A façade or orchestrator owns a business process and calls each service in order, undoing steps on failure. Open the [gateway](docs/flows/04-api-gateway.html) or [façade](docs/flows/05-facade-orchestrator.html) flow if there is time.
 
-### Slide 20 · 01:07–01:10 · Circuit breaker, Saga and CQRS
+### Slide 20 · 01:02–01:05 · Circuit breaker, Saga and CQRS
 
 **First two minutes · Circuit breaker.** Return to the timeout on slide 15. Suppose Inventory calls keep timing out. A breaker on the Orders-to-Inventory call can open after a configured failure threshold. While open, new calls fail immediately without contacting Inventory. After a cooldown, a small number of probe calls test whether Inventory has recovered.
 
@@ -278,7 +279,7 @@ python3 inventory-lab/patterns_demo.py
 
 The [standalone example](inventory-lab/patterns_demo.py) runs on fresh temporary SQLite databases. It has its own stock for every rehearsal.
 
-### Slide 21 · 01:10–01:14 · When microservices go too far: the Death Star
+### Slide 21 · 01:05–01:08 · When microservices go too far: the Death Star
 
 **Show** the illustrative dependency graph. “Death Star” is the nickname for the call graph of a system with hundreds of microservices where everything calls everything. Walk through the symptoms (long synchronous call chains, services that can’t release alone, nobody can draw the whole system) and the ways out (domain boundaries, one entry point per domain, events instead of call chains, merging services back).
 
@@ -286,7 +287,17 @@ The [standalone example](inventory-lab/patterns_demo.py) runs on fresh temporary
 
 References: [Uber · Domain-Oriented Microservice Architecture](https://www.uber.com/blog/microservice-architecture/) · [Segment · Goodbye Microservices](https://segment.com/blog/goodbye-microservices) · [Martin Fowler · Microservice Premium](https://martinfowler.com/bliki/MicroservicePremium.html) · [Martin Fowler · MonolithFirst](https://martinfowler.com/bliki/MonolithFirst.html)
 
-### Slide 22 · 01:14–01:20 · When is the split worth it?
+### Slide 22 · 01:08–01:12 · Running microservices in production
+
+**Show** the four areas a team must run once services leave the laptop: orchestration and scaling, health checks, observability (logs, metrics, traces, alerts) and security between services. Each box says what this repo has. Be clear that the workshop has health checks, trace IDs, Actions secrets and one public entry point, but no metrics, alerts or service-to-service authentication. The [Kubernetes + GitOps diagram](docs/flows/07-kubernetes-gitops.html) shows the optional Minikube and Argo CD setup.
+
+### Slide 23 · 01:12–01:15 · You build it, you run it: ready for production?
+
+**Show** the eight-item checklist and its "In the demo" / "Not in the demo" labels. Every item is needed for every service, which is the operations cost on the next slide.
+
+**Ask** “Which missing item would hurt first if this checkout went live tomorrow?”
+
+### Slide 24 · 01:15–01:20 · When is the split worth it?
 
 **Show** the evidence from the demo. The same checkout worked in both designs. You could release Inventory separately, and the network timeout required tracing and safe recovery. Ask what kind of release constraint would make that work worthwhile.
 
@@ -294,15 +305,15 @@ References: [Uber · Domain-Oriented Microservice Architecture](https://www.uber
 
 **Say** “If Orders and Inventory can ship together, I’d keep this small app as a modular monolith. I’d split when separate releases solve a real problem the team can operate.”
 
-### Slide 23 · 01:20–01:22 · Key takeaways
+### Slide 25 · 01:20–01:22 · Key takeaways
 
 **Show** the five takeaways and tie each to something the room saw: the Inventory-only release, the working monolith, the timeout and safe retry, the boundary and migration slides, and the options spectrum. Ask which agenda objective still feels unclear and use it to open the Q&A.
 
-### Slide 24 · 01:22–01:30 · Architecture decision and Q&A
+### Slide 26 · 01:22–01:30 · Architecture decision and Q&A
 
 **Show** the decision slide and reserve eight minutes for questions. If the room is quiet, ask for an example of a change that must ship separately from Orders and who would recover a pending checkout.
 
-The session is a presenter-led demo. Close by pointing attendees to the [hands-on lab](inventory-lab/README.md), shown on slide 24. In about 40 minutes in pairs, they implement the Orders adapter in `microservices/orders/starter_client.py`, release Inventory on its own, and recover a timed-out order. It runs in three terminals with Python 3.10 or later and no Docker.
+The session is a presenter-led demo. Close by pointing attendees to the [hands-on lab](inventory-lab/README.md), shown on slide 26. In about 40 minutes in pairs, they implement the Orders adapter in `microservices/orders/starter_client.py`, release Inventory on its own, and recover a timed-out order. It runs in three terminals with Python 3.10 or later and no Docker.
 
 ## Connect the release workflow
 
