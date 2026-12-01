@@ -1,0 +1,184 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Checkout with Inventory extracted (this workshop)",
+    "output": "02-microservices.html",
+    "locale": "en",
+    "viewBox": [
+      1080,
+      658
+    ],
+    "column_fit": "spread",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {
+      "id": "browser",
+      "type": "external",
+      "label": "Browser",
+      "sublabel": "checkout page"
+    },
+    {
+      "id": "nginx",
+      "type": "frontend",
+      "label": "NGINX",
+      "sublabel": "routes /api/*"
+    },
+    {
+      "id": "orders",
+      "type": "backend",
+      "label": "Orders service",
+      "sublabel": "container · :8765"
+    },
+    {
+      "id": "orddb",
+      "type": "database",
+      "label": "Orders DB",
+      "sublabel": "own volume"
+    },
+    {
+      "id": "inventory",
+      "type": "backend",
+      "label": "Inventory service",
+      "sublabel": "container · :8766"
+    },
+    {
+      "id": "invdb",
+      "type": "database",
+      "label": "Inventory DB",
+      "sublabel": "own volume"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 250,
+      "label": "Request"
+    },
+    {
+      "from": 262,
+      "to": 420,
+      "label": "HTTP between services"
+    },
+    {
+      "from": 432,
+      "to": 560,
+      "label": "Response"
+    }
+  ],
+  "messages": [
+    {
+      "from": "browser",
+      "to": "nginx",
+      "y": 170,
+      "label": "POST /api/orders/checkout",
+      "variant": "emphasis"
+    },
+    {
+      "from": "nginx",
+      "to": "orders",
+      "y": 210,
+      "label": "POST /checkout",
+      "variant": "emphasis"
+    },
+    {
+      "from": "orders",
+      "to": "inventory",
+      "y": 280,
+      "label": "POST /reservations · 0.5 s deadline",
+      "variant": "emphasis"
+    },
+    {
+      "from": "inventory",
+      "to": "invdb",
+      "y": 320,
+      "label": "commit CAP 10 → 8",
+      "variant": "default"
+    },
+    {
+      "from": "inventory",
+      "to": "orders",
+      "y": 360,
+      "label": "200 reserved",
+      "variant": "return"
+    },
+    {
+      "from": "orders",
+      "to": "orddb",
+      "y": 400,
+      "label": "status = confirmed",
+      "variant": "default"
+    },
+    {
+      "from": "orders",
+      "to": "nginx",
+      "y": 460,
+      "label": "200 confirmed",
+      "variant": "return"
+    },
+    {
+      "from": "nginx",
+      "to": "browser",
+      "y": 500,
+      "label": "200 confirmed",
+      "variant": "return"
+    },
+    {
+      "from": "orders",
+      "to": "nginx",
+      "y": 540,
+      "label": "or 504 pending on timeout",
+      "variant": "dashed"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "nginx",
+      "from": 165,
+      "to": 506,
+      "type": "frontend"
+    },
+    {
+      "participant": "orders",
+      "from": 205,
+      "to": 546,
+      "type": "backend"
+    },
+    {
+      "participant": "inventory",
+      "from": 275,
+      "to": 366,
+      "type": "backend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "What changed",
+      "items": [
+        "Orders and Inventory run in separate containers",
+        "The function call became POST /reservations over HTTP",
+        "Orders finds Inventory by its Compose service name, inventory:8766"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "What stayed the same",
+      "items": [
+        "Same business rules (workshop_core)",
+        "Inventory still owns stock; Orders still owns order status",
+        "The customer sees the same HTTP 200 confirmed"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "New failure mode",
+      "items": [
+        "The network can be slow: Orders waits at most 0.5 s",
+        "A timeout means 'unknown', not 'failed'",
+        "Retrying with the same order ID is safe (idempotency)"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checkout Flow Diagrams</title>
+<style>
+  :root { --bg:#ffffff; --fg:#192b37; --muted:#5e6a73; --card:#f1f3f4; --accent:#b9382a; --hl:#192b37; --hlfg:#ffffff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#11202a; --fg:#e8ecee; --muted:#a3aaaf; --card:#1d3240; --accent:#ff5640; --hl:#ff5640; --hlfg:#11202a; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:960px; margin:0 auto; padding:48px 16px; }
+  h1 { font-size:32px; margin:0 0 8px; }
+  p.lead { color:var(--muted); margin:0 0 32px; max-width:680px; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:32px 0 12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:16px; }
+  a.card { display:block; padding:20px; border-radius:12px; background:var(--card); color:inherit; text-decoration:none; }
+  a.card:hover, a.card:focus-visible { outline:2px solid var(--accent); }
+  a.card.today { background:var(--hl); color:var(--hlfg); }
+  a.card strong { display:block; font-size:18px; margin-bottom:4px; }
+  a.card span { font-size:14px; opacity:.85; }
+</style>
+</head>
+<body>
+<main>
+  <h1>From Monolith to Microservices · flow diagrams</h1>
+  <p class="lead">The same checkout drawn in different shapes. The workshop builds the extracted-service version live; the alternatives show other common ways to connect services, each with its own trade-offs.</p>
+
+  <h2>What we build in the workshop</h2>
+  <div class="grid">
+    <a class="card" href="01-monolith.html"><strong>1 · Modular monolith</strong><span>Where we start: one app, clean modules, one deploy.</span></a>
+    <a class="card today" href="02-microservices.html"><strong>2 · Extracted service (today)</strong><span>Inventory runs on its own; Orders calls it over HTTP.</span></a>
+    <a class="card" href="03-release-pipeline.html"><strong>Release pipeline</strong><span>From git push to a new Inventory container with GitHub Actions and Docker Hub.</span></a>
+  </div>
+
+  <h2>Alternatives</h2>
+  <div class="grid">
+    <a class="card" href="04-api-gateway.html"><strong>3 · API gateway</strong><span>One front door that routes, authenticates and limits traffic.</span></a>
+    <a class="card" href="05-facade-orchestrator.html"><strong>4 · Façade / orchestrator</strong><span>One service runs the checkout steps by calling the others.</span></a>
+    <a class="card" href="06-event-driven.html"><strong>5 · Event-driven</strong><span>Services publish and react to events through a broker.</span></a>
+  </div>
+</main>
+</body>
+</html>

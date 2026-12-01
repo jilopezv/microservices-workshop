@@ -1,0 +1,173 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Alternative: a dedicated API gateway in front of the services",
+    "output": "04-api-gateway.html",
+    "locale": "en",
+    "viewBox": [
+      1080,
+      638
+    ],
+    "column_fit": "spread",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {
+      "id": "client",
+      "type": "external",
+      "label": "Web / mobile",
+      "sublabel": "client apps"
+    },
+    {
+      "id": "gw",
+      "type": "security",
+      "label": "API gateway",
+      "sublabel": "single entry point"
+    },
+    {
+      "id": "idp",
+      "type": "security",
+      "label": "Identity provider",
+      "sublabel": "tokens"
+    },
+    {
+      "id": "orders",
+      "type": "backend",
+      "label": "Orders service",
+      "sublabel": "/orders"
+    },
+    {
+      "id": "inventory",
+      "type": "backend",
+      "label": "Inventory service",
+      "sublabel": "/inventory"
+    },
+    {
+      "id": "catalog",
+      "type": "backend",
+      "label": "Catalog service",
+      "sublabel": "/products"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 290,
+      "label": "Cross-cutting checks"
+    },
+    {
+      "from": 302,
+      "to": 540,
+      "label": "Route to the owning service"
+    }
+  ],
+  "messages": [
+    {
+      "from": "client",
+      "to": "gw",
+      "y": 180,
+      "label": "POST /api/checkout + token",
+      "variant": "emphasis"
+    },
+    {
+      "from": "gw",
+      "to": "idp",
+      "y": 220,
+      "label": "validate token",
+      "variant": "security"
+    },
+    {
+      "from": "idp",
+      "to": "gw",
+      "y": 260,
+      "label": "ok · user id",
+      "variant": "return"
+    },
+    {
+      "from": "gw",
+      "to": "orders",
+      "y": 330,
+      "label": "route /checkout",
+      "variant": "emphasis"
+    },
+    {
+      "from": "orders",
+      "to": "inventory",
+      "y": 370,
+      "label": "POST /reservations",
+      "variant": "default"
+    },
+    {
+      "from": "inventory",
+      "to": "orders",
+      "y": 410,
+      "label": "reserved",
+      "variant": "return"
+    },
+    {
+      "from": "orders",
+      "to": "gw",
+      "y": 450,
+      "label": "200 confirmed",
+      "variant": "return"
+    },
+    {
+      "from": "gw",
+      "to": "client",
+      "y": 490,
+      "label": "200 + rate-limit headers",
+      "variant": "return"
+    },
+    {
+      "from": "gw",
+      "to": "catalog",
+      "y": 530,
+      "label": "GET /products routes here",
+      "variant": "dashed"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "gw",
+      "from": 175,
+      "to": 536,
+      "type": "security"
+    },
+    {
+      "participant": "orders",
+      "from": 325,
+      "to": 456,
+      "type": "backend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "violet",
+      "title": "What a gateway does",
+      "items": [
+        "One public URL; routes each path to the right service",
+        "Handles shared concerns once: auth, rate limits, TLS, logging",
+        "Services stay internal and simpler"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Compared with this workshop",
+      "items": [
+        "Our NGINX already routes /api/orders and /api/inventory",
+        "It is a minimal gateway: routing only, no auth or limits",
+        "Products: Kong, AWS API Gateway, Azure APIM, Spring Cloud Gateway"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Watch out for",
+      "items": [
+        "It is a critical component: if it is down, everything is",
+        "Keep business logic out of it",
+        "Services still call each other directly behind it"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,173 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Alternative: event-driven checkout through a message broker",
+    "output": "06-event-driven.html",
+    "locale": "en",
+    "viewBox": [
+      1080,
+      637
+    ],
+    "column_fit": "spread",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {
+      "id": "client",
+      "type": "external",
+      "label": "Browser",
+      "sublabel": "checkout page"
+    },
+    {
+      "id": "orders",
+      "type": "backend",
+      "label": "Orders service",
+      "sublabel": "publishes events"
+    },
+    {
+      "id": "broker",
+      "type": "messagebus",
+      "label": "Message broker",
+      "sublabel": "Kafka / RabbitMQ"
+    },
+    {
+      "id": "inventory",
+      "type": "backend",
+      "label": "Inventory service",
+      "sublabel": "subscribes"
+    },
+    {
+      "id": "notify",
+      "type": "backend",
+      "label": "Notifications",
+      "sublabel": "subscribes"
+    }
+  ],
+  "segments": [
+    {
+      "from": 151,
+      "to": 259,
+      "label": "Accept quickly"
+    },
+    {
+      "from": 270,
+      "to": 395,
+      "label": "Work happens in the background"
+    },
+    {
+      "from": 405,
+      "to": 539,
+      "label": "Status catches up"
+    }
+  ],
+  "messages": [
+    {
+      "from": "client",
+      "to": "orders",
+      "y": 178,
+      "label": "POST /checkout",
+      "variant": "emphasis"
+    },
+    {
+      "from": "orders",
+      "to": "broker",
+      "y": 214,
+      "label": "OrderPlaced",
+      "variant": "dashed"
+    },
+    {
+      "from": "orders",
+      "to": "client",
+      "y": 250,
+      "label": "202 pending",
+      "variant": "return"
+    },
+    {
+      "from": "broker",
+      "to": "inventory",
+      "y": 305,
+      "label": "OrderPlaced",
+      "variant": "dashed"
+    },
+    {
+      "from": "inventory",
+      "to": "broker",
+      "y": 349,
+      "label": "StockReserved",
+      "variant": "dashed"
+    },
+    {
+      "from": "broker",
+      "to": "orders",
+      "y": 385,
+      "label": "StockReserved",
+      "variant": "dashed"
+    },
+    {
+      "from": "orders",
+      "to": "broker",
+      "y": 431,
+      "label": "OrderConfirmed",
+      "variant": "dashed"
+    },
+    {
+      "from": "broker",
+      "to": "notify",
+      "y": 467,
+      "label": "OrderConfirmed",
+      "variant": "dashed"
+    },
+    {
+      "from": "client",
+      "to": "orders",
+      "y": 502,
+      "label": "GET /orders/order-01",
+      "variant": "default"
+    },
+    {
+      "from": "orders",
+      "to": "client",
+      "y": 530,
+      "label": "confirmed",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "broker",
+      "from": 209,
+      "to": 472,
+      "type": "messagebus"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "How it differs from today",
+      "items": [
+        "Nobody waits on Inventory: Orders answers 202 pending",
+        "Services react to events instead of calling each other",
+        "Adding a new subscriber needs no change in Orders"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Good for",
+      "items": [
+        "Slow or unreliable downstream services",
+        "Many services reacting to the same business fact",
+        "Absorbing traffic spikes with a queue"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Watch out for",
+      "items": [
+        "Eventual consistency: status is 'pending' for a while",
+        "Messages can arrive twice or late: handlers must be idempotent",
+        "Harder to trace one order across services"
+      ]
+    }
+  ]
+}

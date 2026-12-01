@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Releasing only Inventory: Git push to running container",
+    "output": "03-release-pipeline.html",
+    "locale": "en",
+    "viewBox": [
+      1080,
+      638
+    ],
+    "column_fit": "spread",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {
+      "id": "dev",
+      "type": "external",
+      "label": "Developer",
+      "sublabel": "laptop"
+    },
+    {
+      "id": "github",
+      "type": "cloud",
+      "label": "GitHub",
+      "sublabel": "main branch"
+    },
+    {
+      "id": "actions",
+      "type": "backend",
+      "label": "GitHub Actions",
+      "sublabel": "CI/CD runner"
+    },
+    {
+      "id": "hub",
+      "type": "database",
+      "label": "Docker Hub",
+      "sublabel": "image registry"
+    },
+    {
+      "id": "host",
+      "type": "backend",
+      "label": "Docker Compose",
+      "sublabel": "demo machine"
+    },
+    {
+      "id": "inv",
+      "type": "backend",
+      "label": "Inventory",
+      "sublabel": "container"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 230,
+      "label": "Change"
+    },
+    {
+      "from": 242,
+      "to": 380,
+      "label": "Verify + publish (CI)"
+    },
+    {
+      "from": 392,
+      "to": 540,
+      "label": "Deploy one service"
+    }
+  ],
+  "messages": [
+    {
+      "from": "dev",
+      "to": "github",
+      "y": 180,
+      "label": "git push origin main",
+      "variant": "emphasis"
+    },
+    {
+      "from": "github",
+      "to": "actions",
+      "y": 220,
+      "label": "trigger workflow",
+      "variant": "default"
+    },
+    {
+      "from": "actions",
+      "to": "github",
+      "y": 260,
+      "label": "smoke + contract tests pass",
+      "variant": "return"
+    },
+    {
+      "from": "actions",
+      "to": "hub",
+      "y": 320,
+      "label": "push workshop-inventory:<sha>",
+      "variant": "emphasis"
+    },
+    {
+      "from": "host",
+      "to": "hub",
+      "y": 420,
+      "label": "pull image <sha>",
+      "variant": "default"
+    },
+    {
+      "from": "host",
+      "to": "inv",
+      "y": 470,
+      "label": "replace container (--no-deps)",
+      "variant": "emphasis"
+    },
+    {
+      "from": "inv",
+      "to": "host",
+      "y": 520,
+      "label": "healthy · Workshop v2",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "actions",
+      "from": 215,
+      "to": 326,
+      "type": "backend"
+    },
+    {
+      "participant": "host",
+      "from": 414,
+      "to": 526,
+      "type": "backend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Docker",
+      "items": [
+        "An image is a packaged app + its runtime",
+        "A container is a running copy of an image",
+        "Tagging with the commit SHA tells you exactly which code is running"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "GitHub Actions",
+      "items": [
+        "Runs automatically on every push to main",
+        "Tests first; publishes only if tests pass",
+        "File: .github/workflows/release-inventory.yml"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "The payoff",
+      "items": [
+        "Only the Inventory container is replaced",
+        "The Orders container keeps the same ID",
+        "Stock survives because data lives in a volume"
+      ]
+    }
+  ]
+}

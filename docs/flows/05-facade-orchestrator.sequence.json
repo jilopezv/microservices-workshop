@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Alternative: a checkout façade that orchestrates the services",
+    "output": "05-facade-orchestrator.html",
+    "locale": "en",
+    "viewBox": [
+      1080,
+      637
+    ],
+    "column_fit": "spread",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {
+      "id": "client",
+      "type": "external",
+      "label": "Browser",
+      "sublabel": "checkout page"
+    },
+    {
+      "id": "facade",
+      "type": "backend",
+      "label": "Checkout façade",
+      "sublabel": "orchestrator / BFF"
+    },
+    {
+      "id": "orders",
+      "type": "backend",
+      "label": "Orders service",
+      "sublabel": "order status"
+    },
+    {
+      "id": "inventory",
+      "type": "backend",
+      "label": "Inventory service",
+      "sublabel": "stock"
+    },
+    {
+      "id": "payments",
+      "type": "backend",
+      "label": "Payments service",
+      "sublabel": "charges"
+    }
+  ],
+  "segments": [
+    {
+      "from": 151,
+      "to": 214,
+      "label": "One call in"
+    },
+    {
+      "from": 225,
+      "to": 458,
+      "label": "Façade calls each service in order"
+    },
+    {
+      "from": 468,
+      "to": 539,
+      "label": "One answer out"
+    }
+  ],
+  "messages": [
+    {
+      "from": "client",
+      "to": "facade",
+      "y": 178,
+      "label": "POST /checkout",
+      "variant": "emphasis"
+    },
+    {
+      "from": "facade",
+      "to": "orders",
+      "y": 241,
+      "label": "create order (pending)",
+      "variant": "default"
+    },
+    {
+      "from": "facade",
+      "to": "inventory",
+      "y": 286,
+      "label": "reserve stock",
+      "variant": "emphasis"
+    },
+    {
+      "from": "inventory",
+      "to": "facade",
+      "y": 322,
+      "label": "reserved",
+      "variant": "return"
+    },
+    {
+      "from": "facade",
+      "to": "payments",
+      "y": 368,
+      "label": "charge card",
+      "variant": "emphasis"
+    },
+    {
+      "from": "payments",
+      "to": "facade",
+      "y": 403,
+      "label": "approved",
+      "variant": "return"
+    },
+    {
+      "from": "facade",
+      "to": "orders",
+      "y": 439,
+      "label": "mark confirmed",
+      "variant": "default"
+    },
+    {
+      "from": "facade",
+      "to": "client",
+      "y": 494,
+      "label": "200 confirmed",
+      "variant": "return"
+    },
+    {
+      "from": "facade",
+      "to": "inventory",
+      "y": 530,
+      "label": "if payment fails: release stock",
+      "variant": "dashed"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "facade",
+      "from": 174,
+      "to": 535,
+      "type": "backend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "How it differs from today",
+      "items": [
+        "Today Orders calls Inventory itself",
+        "Here a separate façade owns the checkout steps",
+        "Orders, Inventory and Payments do not know about each other"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Good for",
+      "items": [
+        "Clients that need one simple endpoint",
+        "Steps that must run in a clear order",
+        "Undo steps (compensation) in one readable place"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Watch out for",
+      "items": [
+        "The façade can grow into a new monolith",
+        "It still waits on every call: timeouts add up",
+        "Related patterns: Backend for Frontend, Saga orchestration"
+      ]
+    }
+  ]
+}

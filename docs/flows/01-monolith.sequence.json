@@ -1,0 +1,177 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Checkout in the modular monolith",
+    "output": "01-monolith.html",
+    "locale": "en",
+    "viewBox": [
+      1080,
+      618
+    ],
+    "column_fit": "spread",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {
+      "id": "browser",
+      "type": "external",
+      "label": "Browser",
+      "sublabel": "checkout page"
+    },
+    {
+      "id": "nginx",
+      "type": "frontend",
+      "label": "NGINX",
+      "sublabel": "static files + proxy"
+    },
+    {
+      "id": "orders",
+      "type": "backend",
+      "label": "Orders module",
+      "sublabel": "monolith process"
+    },
+    {
+      "id": "inventory",
+      "type": "backend",
+      "label": "Inventory module",
+      "sublabel": "same process"
+    },
+    {
+      "id": "invdb",
+      "type": "database",
+      "label": "inventory.sqlite",
+      "sublabel": "stock"
+    },
+    {
+      "id": "orddb",
+      "type": "database",
+      "label": "orders.sqlite",
+      "sublabel": "order status"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 250,
+      "label": "Request"
+    },
+    {
+      "from": 262,
+      "to": 390,
+      "label": "In-process call"
+    },
+    {
+      "from": 402,
+      "to": 520,
+      "label": "Response"
+    }
+  ],
+  "messages": [
+    {
+      "from": "browser",
+      "to": "nginx",
+      "y": 170,
+      "label": "POST /api/monolith/checkout",
+      "variant": "emphasis"
+    },
+    {
+      "from": "nginx",
+      "to": "orders",
+      "y": 210,
+      "label": "POST /checkout",
+      "variant": "emphasis"
+    },
+    {
+      "from": "orders",
+      "to": "inventory",
+      "y": 280,
+      "label": "inventory.reserve()",
+      "variant": "emphasis"
+    },
+    {
+      "from": "inventory",
+      "to": "invdb",
+      "y": 320,
+      "label": "CAP 10 → 8",
+      "variant": "default"
+    },
+    {
+      "from": "inventory",
+      "to": "orders",
+      "y": 360,
+      "label": "reserved",
+      "variant": "return"
+    },
+    {
+      "from": "orders",
+      "to": "orddb",
+      "y": 420,
+      "label": "status = confirmed",
+      "variant": "default"
+    },
+    {
+      "from": "orders",
+      "to": "nginx",
+      "y": 460,
+      "label": "200 confirmed",
+      "variant": "return"
+    },
+    {
+      "from": "nginx",
+      "to": "browser",
+      "y": 500,
+      "label": "200 confirmed",
+      "variant": "return"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "nginx",
+      "from": 165,
+      "to": 506,
+      "type": "frontend"
+    },
+    {
+      "participant": "orders",
+      "from": 205,
+      "to": 466,
+      "type": "backend"
+    },
+    {
+      "participant": "inventory",
+      "from": 275,
+      "to": 366,
+      "type": "backend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "What makes it a monolith",
+      "items": [
+        "Orders and Inventory are modules in one Python process",
+        "The reservation is a plain function call: no network",
+        "Both modules are built, tested and deployed together"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Why it is still well designed",
+      "items": [
+        "Each module owns its own SQLite file",
+        "Orders never touches stock tables directly",
+        "This clean boundary is what makes a later extraction possible"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "The trade-off",
+      "items": [
+        "Simple to run, debug and deploy",
+        "A change to Inventory ships a new build of everything",
+        "Code: monolith/app.py → create_checkout()"
+      ]
+    }
+  ]
+}
