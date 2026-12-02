@@ -1,0 +1,197 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Demo 4: timeout after commit, and what the page shows",
+    "output": "08-timeout-after-commit.html",
+    "locale": "en",
+    "viewBox": [
+      1080,
+      670
+    ],
+    "column_fit": "spread",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {
+      "id": "page",
+      "type": "external",
+      "label": "Checkout page",
+      "sublabel": "order-02 · 2 CAP"
+    },
+    {
+      "id": "nginx",
+      "type": "frontend",
+      "label": "NGINX",
+      "sublabel": "routes /api/*"
+    },
+    {
+      "id": "orders",
+      "type": "backend",
+      "label": "Orders service",
+      "sublabel": "deadline 0.5 s"
+    },
+    {
+      "id": "orddb",
+      "type": "database",
+      "label": "Orders DB",
+      "sublabel": "order status"
+    },
+    {
+      "id": "inventory",
+      "type": "backend",
+      "label": "Inventory service",
+      "sublabel": "delays reply 1.5 s"
+    },
+    {
+      "id": "invdb",
+      "type": "database",
+      "label": "Inventory DB",
+      "sublabel": "stock"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 252,
+      "label": "1 · Checkout with the timeout box checked"
+    },
+    {
+      "from": 264,
+      "to": 332,
+      "label": "2 · Inventory commits, then waits"
+    },
+    {
+      "from": 344,
+      "to": 438,
+      "label": "3 · Orders gives up at 0.5 s"
+    },
+    {
+      "from": 450,
+      "to": 562,
+      "label": "4 · Page refreshes stock, late reply is lost"
+    }
+  ],
+  "messages": [
+    {
+      "from": "page",
+      "to": "nginx",
+      "y": 176,
+      "label": "POST /api/orders/checkout · X-Lab-Delay",
+      "variant": "emphasis"
+    },
+    {
+      "from": "nginx",
+      "to": "orders",
+      "y": 206,
+      "label": "POST /checkout",
+      "variant": "emphasis"
+    },
+    {
+      "from": "orders",
+      "to": "orddb",
+      "y": 236,
+      "label": "save order-02 = pending",
+      "variant": "default"
+    },
+    {
+      "from": "orders",
+      "to": "inventory",
+      "y": 284,
+      "label": "POST /reservations + traceparent",
+      "variant": "emphasis"
+    },
+    {
+      "from": "inventory",
+      "to": "invdb",
+      "y": 314,
+      "label": "commit CAP 7 → 5",
+      "variant": "emphasis"
+    },
+    {
+      "from": "inventory",
+      "to": "orders",
+      "y": 362,
+      "label": "no reply within 0.5 s",
+      "variant": "dashed"
+    },
+    {
+      "from": "orders",
+      "to": "nginx",
+      "y": 392,
+      "label": "504 · status pending",
+      "variant": "return"
+    },
+    {
+      "from": "nginx",
+      "to": "page",
+      "y": 422,
+      "label": "504 → shows Pending + Retry",
+      "variant": "return"
+    },
+    {
+      "from": "page",
+      "to": "inventory",
+      "y": 472,
+      "label": "GET /api/inventory/stock/CAP (via NGINX)",
+      "variant": "default"
+    },
+    {
+      "from": "inventory",
+      "to": "page",
+      "y": 506,
+      "label": "available 5 → page shows 5",
+      "variant": "return"
+    },
+    {
+      "from": "inventory",
+      "to": "orders",
+      "y": 542,
+      "label": "200 reserved at 1.5 s · nobody waiting",
+      "variant": "dashed"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "orders",
+      "from": 200,
+      "to": 398,
+      "type": "backend"
+    },
+    {
+      "participant": "inventory",
+      "from": 278,
+      "to": 548,
+      "type": "backend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "What the page shows",
+      "items": [
+        "Checkout result: Pending · HTTP 504, with a Retry button",
+        "Available stock: 5, read straight from Inventory",
+        "Order order-02 is still pending in the Orders DB"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Why the stock is right",
+      "items": [
+        "Stock comes from Inventory, and Inventory really committed",
+        "The checkout result comes from Orders, which only knows it stopped waiting",
+        "So 504 means outcome unknown, not failed"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "How to prove it, then fix it",
+      "items": [
+        "Logs: reservation_committed and inventory_call_timed_out share one trace ID",
+        "Demo 5: retry order-02 with the same details",
+        "Inventory replays its saved decision: confirmed, stock stays 5"
+      ]
+    }
+  ]
+}

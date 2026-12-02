@@ -78,7 +78,7 @@ The spec defaults to `http://127.0.0.1:8080`; set `WORKSHOP_URL` to test a diffe
 
 ## Presenter rehearsal
 
-**Before sharing.** Open the deck, checkout browser, editor, terminal, and the GitHub Actions and Docker Hub release pages. In one terminal, start a fresh Compose project for the presentation. Use a new project name if you have used this one for a rehearsal, and choose a free port.
+**Before sharing.** Open the deck, checkout browser, editor, terminal, and a successful GitHub Actions run to show as the CI/CD example. In one terminal, start a fresh Compose project for the presentation. Use a new project name if you have used this one for a rehearsal, and choose a free port.
 
 ```sh
 export COMPOSE_PROJECT_NAME=workshop-live WORKSHOP_PORT=8082
@@ -86,7 +86,7 @@ docker compose up --build --wait
 curl -fsS "http://127.0.0.1:${WORKSHOP_PORT}/api/inventory/stock/CAP"
 ```
 
-Open [the live checkout](http://127.0.0.1:8082), confirm CAP stock at **10** in both modes, and save the first orders for the live demo. Keep this terminal open so the same Compose project and port are used for every step. Set `HUB_USER` to your Docker Hub namespace. Sign in before sharing if your images are private. Save the SHA of a known-good published Inventory image with a different release message. If you publish v2 before the session, start Compose from v1 first and leave it running. On slide 13, show the saved successful run and use its v2 SHA for the live pull.
+Open [the live checkout](http://127.0.0.1:8082), confirm CAP stock at **10** in both modes, and save the first orders for the live demo. Keep this terminal open so the same Compose project and port are used for every step. Check that [Inventory's `app.py`](microservices/inventory/app.py) says `Workshop v1` and the checkout page shows that release. Demo 3 rebuilds Inventory locally, so no Docker Hub image is needed.
 
 ### Slide 1 · 00:00–00:02 · From Monolith to Microservices
 
@@ -121,6 +121,7 @@ Open [the live checkout](http://127.0.0.1:8082), confirm CAP stock at **10** in 
 | Façade / orchestrator | [05-facade-orchestrator.html](docs/flows/05-facade-orchestrator.html) |
 | Event-driven | [06-event-driven.html](docs/flows/06-event-driven.html) |
 | Kubernetes + GitOps (production slide) | [07-kubernetes-gitops.html](docs/flows/07-kubernetes-gitops.html) |
+| Timeout after commit (Demo 4) | [08-timeout-after-commit.html](docs/flows/08-timeout-after-commit.html) |
 
 **Say** “There is no single right shape. Pick the simplest one that solves a real problem you have.”
 
@@ -180,21 +181,38 @@ Reference: [Martin Fowler · Strangler Fig Application](https://martinfowler.com
 
 ### Slide 13 · 00:36–00:43 · An Inventory-only release
 
-**Show** the current Inventory version and stock **8**. Record the Orders container ID first. In [Inventory's `app.py`](microservices/inventory/app.py), change `DEMO_RELEASE_NOTE` from `Workshop v1` to `Workshop v2`. With `main` checked out, commit just that file and push.
+**Show** the current Inventory release and stock **8**. Record the Orders container ID first, in the terminal that started Compose. In [Inventory's `app.py`](microservices/inventory/app.py), change `DEMO_RELEASE_NOTE` from `Workshop v1` to `Workshop v2`. Commit just that file (no push needed), then rebuild and replace only Inventory, labelled with the new commit.
 
 ```sh
 ORDERS_BEFORE="$(docker compose ps -q orders)"
 printf '%s\n' "$ORDERS_BEFORE"
+
 git commit -m "Update Inventory workshop release message" -- microservices/inventory/app.py
-git push origin main
-git rev-parse HEAD
+RELEASE_SHA=$(git rev-parse --short HEAD) docker compose up --build --no-deps --wait inventory
+
+ORDERS_AFTER="$(docker compose ps -q orders)"
+printf 'Orders before: %s\nOrders after:  %s\n' "$ORDERS_BEFORE" "$ORDERS_AFTER"
 ```
 
-Open the successful **publish** job in GitHub Actions and show the matching commit tag on Docker Hub. Set the Docker Hub namespace and full source commit SHA, then pull and replace only Inventory.
+You don't need to remove the old container or image: Compose replaces the container and the old image is just unused. Don't run `docker compose down`, which stops Orders too, and never `down -v`, which deletes the volumes and resets the stock. Without `RELEASE_SHA`, the page shows the release as `local` both before and after.
+
+**Show** the matching Orders IDs and click **Refresh inventory**. Point to `Workshop v2`, the new short SHA, and stock still at **8**. Place `release-01` for **1** and show another confirmed checkout and stock **7**.
+
+**Say** “I rebuilt and replaced only Inventory. Orders kept running, and the Inventory volume kept the stock. Replacing Inventory can still briefly affect checkout requests.”
+
+**How a real team does it.** Open the [release pipeline diagram](docs/flows/03-release-pipeline.html) or a successful GitHub Actions run you prepared. In a team you only push: GitHub Actions runs the smoke and contract tests, then publishes the image to Docker Hub tagged with the commit SHA, and the deploy pulls that exact image instead of building it on a laptop.
+
+If the build fails, continue on the healthy version and complete `release-01` so the timeout still starts at 7. After the session, undo the release with `git revert --no-edit HEAD` and rebuild Inventory the same way to rehearse again.
+
+<details>
+<summary>Optional: deploy the image published by GitHub Actions instead</summary>
+
+Push the commit, wait for the **publish** job to pass, then pull and replace only Inventory:
 
 ```sh
+git push origin main
 HUB_USER="your-dockerhub-namespace"
-NEW_SHA="full-commit-sha-from-the-successful-publish-job"
+NEW_SHA="$(git rev-parse HEAD)"
 
 docker compose -f compose.yaml -f - up \
   --no-deps --no-build --pull always --wait inventory <<EOF
@@ -202,16 +220,9 @@ services:
   inventory:
     image: ${HUB_USER}/workshop-inventory:${NEW_SHA}
 EOF
-
-ORDERS_AFTER="$(docker compose ps -q orders)"
-printf 'Orders before: %s\nOrders after:  %s\n' "$ORDERS_BEFORE" "$ORDERS_AFTER"
 ```
 
-**Show** the matching Orders IDs and click **Refresh inventory**. Point to the new Inventory version and stock still at **8**. Place `release-01` for **1** and show another confirmed checkout and stock **7**.
-
-**Say** “Actions built and published the image. I deployed it manually with Compose. Inventory changed while Orders kept running. Replacing Inventory can still briefly affect checkout requests.”
-
-If the publish job runs long, show the build in progress and deploy the prepared image from your rehearsal. If neither image is ready, continue on the healthy version and complete `release-01` so the timeout still starts at 7.
+</details>
 
 ### Slide 14 · 00:43–00:48 · The cost of a network timeout
 
