@@ -1,153 +1,214 @@
-# Inventory extraction rehearsal {#inventory-rehearsal}
+# Inventory extraction rehearsal {#workshop-rehearsal}
 
-Extracting Inventory lets it ship while Orders keeps running. Checkout still waits for Inventory over HTTP, so a lost reply can leave an order pending after stock has changed.
+Start with a working monolith in the browser. Switch to the same checkout over HTTP, replace only Inventory, then recover a reservation after a timeout.
 
-- The same two-unit checkout moves CAP stock from 10 to 8 in both designs.
-- Orders owns order status. Inventory owns stock and reservation decisions.
-- Retrying with the same order ID and payload confirms a pending checkout without taking stock twice.
+- **The gain.** Inventory can release on its own schedule while Orders keeps running.
+- **The cost.** Orders needs a deadline, a trace and a safe retry when a reply arrives after a commit.
 
-@answer scope="Presenter rehearsal · fresh Docker Compose data"
-@meta locale=en style=product repo_url=https://github.com/jilopezv/microservices-workshop.git repo_revision=ee5ddfcd3ef9cffe0df90c041a5d37ff90d8ae31
-@source baseline title="Baseline command and temporary data" path=inventory-lab/lab.py lines=18:28
-@source direct title="Monolith reservation adapter" path=inventory-lab/orders.py lines=55:66
-@source orderdb title="Orders writes pending and final status" path=inventory-lab/orders.py lines=24:52
-@source invdb title="Inventory commits and replays reservation decisions" path=inventory-lab/inventory.py lines=33:50
-@source containers title="Service wiring and SQLite volumes" path=compose.yaml lines=3:41
-@source gateway title="NGINX checkout and inventory routes" path=frontend/nginx.conf lines=22:30
-@source http title="HTTP reservation adapter and timeout handling" path=inventory-lab/checkpoint_client.py lines=8:23
-@source stockui title="Browser stock and release refresh" path=frontend/app.js lines=13:27
-@source browserpost title="Browser checkout and Pending handling" path=frontend/app.js lines=61:84
-@source browserretry title="Retry sends the saved payload without the delay flag" path=frontend/app.js lines=114:121
-@source deadline title="Orders reservation deadline" path=inventory-lab/common.py lines=15:20
-@source traceparent title="Trace identity and parent span propagation" path=inventory-lab/common.py lines=30:47
-@source delay title="Inventory delays the reply after committing" path=inventory-lab/inventory.py lines=72:86
-@source checks title="Reservation contract checks" path=inventory-lab/lab.py lines=56:79
-@source verify title="Actions triggers, verification and publish gate" path=.github/workflows/release-inventory.yml lines=3:46
-@source publish title="Inventory image build and commit SHA tag" path=.github/workflows/release-inventory.yml lines=49:76
-@source gitops title="Actions records image digests on deploy-minikube" path=.github/workflows/release-inventory.yml lines=94:123
-@source argocd title="Optional Argo CD application watches deploy-minikube" path=deploy/argocd-application.yaml lines=8:19
+@answer scope="Presenter-led demo · Docker Compose · workshop slides 2–13"
+@meta locale=en style=product repo_url=https://github.com/jilopezv/microservices-workshop repo_revision=5ef3ab6ce9a742e4140f8271477701ceb51748f3
+@source gate title="Frontend routes for Monolith, Orders and Inventory" path=frontend/nginx.conf lines=27:45
+@source modes title="Checkout modes and mode-specific API routes" path=frontend/app.js lines=13:30
+@source direct title="Monolith wires checkout to a direct reservation call" path=monolith/app.py lines=15:24
+@source coreorder title="Shared checkout and pending order status" path=workshop_core/orders.py lines=36:64
+@source corestock title="Shared inventory commits and replays reservation decisions" path=workshop_core/inventory.py lines=38:55
+@source compose title="Compose services and persistent data" path=compose.yaml lines=3:62
+@source adapter title="Orders HTTP adapter and timeout handling" path=microservices/orders/checkpoint_client.py lines=8:23
+@source version title="Inventory release message and health response" path=microservices/inventory/app.py lines=18:35
+@source verify title="GitHub Actions runs smoke and contract checks" url=https://github.com/jilopezv/microservices-workshop/blob/5ef3ab6ce9a742e4140f8271477701ceb51748f3/.github/workflows/release-inventory.yml#L20-L37
+@source publish title="Inventory image tagged with the source commit SHA" url=https://github.com/jilopezv/microservices-workshop/blob/5ef3ab6ce9a742e4140f8271477701ceb51748f3/.github/workflows/release-inventory.yml#L64-L73
+@source delay title="Inventory delays the response after commit" path=microservices/inventory/app.py lines=53:66
+@source deadline title="Orders reservation deadline" path=workshop_core/common.py lines=15:20
+@source refresh title="Browser refreshes CAP stock and release metadata" path=frontend/app.js lines=37:58
+@source retry title="Retry resends the saved order with the delay off" path=frontend/app.js lines=204:212
+@source contract title="Four reservation contract checks use the CONTRACT SKU" path=inventory-lab/lab.py lines=57:80
+@source patterns title="Standalone Saga compensation and CQRS projection" path=inventory-lab/patterns_demo.py lines=109:139
 
-## 1. Checkout in one Python process {#monolith}
+## Before sharing {#preflight}
 
-@architecture id=monolith-map title="Modular monolith · one process"
-| baseline-cli | Baseline CLI | external | source:baseline |
-| monolith-orders | Orders module | backend | source:direct |
-| monolith-inventory | Inventory module | backend | source:invdb |
-| monolith-order-db | Orders SQLite | database | source:orderdb |
-| monolith-stock-db | Inventory SQLite | database | source:invdb |
-| baseline-cli > monolith-orders | checkout |
-| monolith-orders > monolith-inventory | direct Python call | emphasis |
-| monolith-orders > monolith-order-db | order status |
-| monolith-inventory > monolith-stock-db | reserve stock |
+Start Docker and run this from the project root. Use a new Compose project name for each fresh rehearsal and a free port. Keep this terminal open for the release and log commands.
 
-@steps id=monolith-steps
-| cli-step | Baseline CLI | Run `python3 lab.py baseline` in `inventory-lab`. The two SQLite files live in temporary data. | monolith-map | baseline-cli |
-| direct-step | Orders module | `baseline()` wires Orders to `Inventory.reserve()` through a local function call. Both modules ship together. | monolith-map | monolith-orders |
-| baseline-result | Inventory SQLite | The baseline confirms the checkout for two CAP units. Stock goes from 10 to 8. | monolith-map | monolith-stock-db |
+```bash title="Start both checkout modes"
+export COMPOSE_PROJECT_NAME=workshop-rehearsal WORKSHOP_PORT=8082
+docker compose up --build --wait
+```
 
-## 2. The same checkout over HTTP {#extraction}
+Open the [checkout page](http://127.0.0.1:8082/). Check that both modes show **10 CAP units**, then leave **Checkout mode** set to **Monolith** before sharing. If reusing a project, click **Reset demo data** and confirm separately in each mode.
 
-@architecture id=service-map title="Extracted Inventory · three Compose services"
-| browser | Checkout browser | external | source:browserpost |
-| gateway | NGINX frontend | frontend | source:gateway |
-| orders | Orders service | backend | source:http |
+Open your deck, editor, terminal, GitHub Actions and Docker Hub. Keep a known-good v2 image tag ready as a fallback. If v2 is already published, start with a running Inventory container that shows v1.
+
+## Show the monolith in the browser · Slide 2 {#monolith}
+
+@architecture id=monolith-map title="Browser checkout with one Python backend process"
+| mono-web | Checkout browser | external | source:modes |
+| mono-gateway | NGINX frontend | frontend | source:gate |
+| mono-app | Monolith app | backend | source:direct |
+| mono-data | Monolith SQLite files | database | source:compose |
+| mono-web > mono-gateway | Monolith mode |
+| mono-gateway > mono-app | POST /checkout | emphasis |
+| mono-app > mono-data | Order and stock |
+
+**Do.** In **Monolith** mode, enter **order-01** and quantity **2**. Click **Place order**.
+
+**Show.** Point to **Confirmed**, **HTTP 200** and CAP stock going **10 → 8**. In `monolith/app.py`, open `create_checkout()` and show the call to `inventory.reserve()`.[](source:direct)
+
+**Say.** “Checkout already works. Orders and Inventory have separate responsibilities and run in one Python process, so both ship together.”
+
+## Run the same checkout over HTTP · Slide 7 {#extraction}
+
+@architecture id=service-map title="Browser checkout with Inventory extracted"
+| browser | Checkout browser | external | source:modes |
+| gateway | NGINX frontend | frontend | source:gate |
+| orders | Orders service | backend | source:adapter |
 | inventory | Inventory service | backend | source:delay |
-| orders-data | Orders SQLite | database | source:orderdb |
-| inventory-data | Inventory SQLite | database | source:invdb |
-| browser > gateway | same-origin HTTP |
+| orders-data | Orders SQLite | database | source:coreorder |
+| inventory-data | Inventory SQLite | database | source:corestock |
+| browser > gateway | Microservices mode |
 | gateway > orders | POST /checkout | emphasis |
 | orders > inventory | POST /reservations | emphasis |
-| gateway > inventory | GET stock / health |
-| orders > orders-data | order status |
-| inventory > inventory-data | stock and decisions |
+| gateway > inventory | Stock and release |
+| orders > orders-data | Order status |
+| inventory > inventory-data | Stock and decisions |
 
-@steps id=extraction-steps
-| reason-step | Inventory service | Suppose Inventory needs weekly releases and Orders has a monthly release window. The process split gives Inventory its own deployable unit. | service-map | inventory |
-| adapter-step | Orders service | Put HTTP behind the Orders reservation adapter. Inventory still writes stock. The contract carries the order ID, SKU and quantity. | service-map | orders |
-| happy-step | Checkout browser | From fresh stock, place `order-01` for two CAP units with the timeout off. The browser shows Confirmed, HTTP 200 and stock 8. | service-map | browser |
-| refresh-step | NGINX frontend | After checkout or a refresh click, the browser reads stock and release metadata through separate Inventory GETs. | service-map | gateway |
+**Do.** Switch **Checkout mode** to **Microservices**. Wait for its separate CAP stock to show **10**. Place **order-01** for **2** with **Simulate a timeout after reservation** unchecked.
 
-## 3. Publish and replace Inventory on its own {#release}
+**Show.** The browser again shows **Confirmed**, **HTTP 200** and stock **10 → 8**. Point to the service entry points and the HTTP adapter.
 
-@workflow id=release-flow title="Inventory release · GitHub Actions to local Compose"
+| Open in the editor | What it does |
+| --- | --- |
+| `microservices/orders/app.py` | Serves the Orders API and updates checkout status. |
+| `microservices/orders/checkpoint_client.py` | Calls `POST /reservations` with a deadline. |
+| `microservices/inventory/app.py` | Serves the Inventory API and exposes its release label. |
+| `workshop_core/orders.py` and `workshop_core/inventory.py` | Implement checkout and stock rules reused in both modes. |
+
+**Say.** “The customer gets the same result because Orders asks Inventory for the same reservation over HTTP.”[](source:adapter)[](source:coreorder)[](source:corestock)
+
+Ask the audience what happens when Inventory needs weekly changes and Orders ships monthly.
+
+## Replace only Inventory · Slide 8 {#release}
+
+@workflow id=release-flow title="Source commit to Inventory-only replacement"
 | role external | Presenter action |
-| role backend | Verification or deployment step |
+| role backend | Verification step |
 | role cloud | Published image |
-| release-edit | Push v2 to main | external |
-| release-verify | Smoke and contract checks | backend | source:verify |
-| release-image | Docker Hub image | cloud | source:publish |
-| release-pull | Replace Inventory only | external | source:containers |
+| release-edit | Push Inventory v2 | external | source:version |
+| release-verify | Run release checks | backend | source:verify |
+| release-image | Publish image by SHA | cloud | source:publish |
+| release-pull | Replace Inventory only | external | source:compose |
 | release-proof | Compare Orders IDs | backend |
-| release-order | Confirm release-01 | external | source:browserpost |
 | release-edit > release-verify | |
-| release-verify > release-image | verifies and publishes |
-| release-image > release-pull | pull by SHA |
+| release-verify > release-image | |
+| release-image > release-pull | |
 | release-pull > release-proof | |
-| release-proof > release-order | |
 
-@steps id=release-steps
-| push-step | Push v2 to main | Record the Orders container ID. Change `DEMO_RELEASE_NOTE` from Workshop v1 to Workshop v2 and push the commit. | release-flow | release-edit |
-| publish-step | Docker Hub image | On main, with verification passed and `DOCKERHUB_USERNAME` set, Actions publishes Inventory tagged with the source commit SHA. | release-flow | release-image |
-| pull-step | Replace Inventory only | Use that SHA in the Compose image override and pull with `--no-deps --no-build --pull always --wait`. The Inventory volume carries stock across the replacement. | release-flow | release-pull |
-| proof-step | Compare Orders IDs | Match the Orders IDs and refresh Inventory. Show Workshop v2 and stock still at 8, then confirm `release-01` for one unit. Stock reaches 7. | release-flow | release-proof |
+**Do.** Show the current Inventory release and stock **8**. Record the Orders container ID before replacing anything.
 
-If publishing runs long, use the prepared image or continue on the healthy version. Replace only Inventory. Checkout can briefly fail while Inventory restarts.
+```bash title="Record the running Orders container"
+ORDERS_BEFORE="$(docker compose ps -q orders)"
+printf '%s\n' "$ORDERS_BEFORE"
+```
 
-The first release or a manual publish-all run can also publish Orders and the frontend. Optional GitOps consumes image digests from `deploy-minikube` through Argo CD.[](source:publish)[](source:gitops)[](source:argocd)
+For a live publish, check out `main` and change `DEMO_RELEASE_NOTE` in `microservices/inventory/app.py` from **Workshop v1** to **Workshop v2**. Save the file and run:
 
-## 4. Inventory commits, Orders times out, and retry confirms {#recovery}
+```bash title="Commit and push the Inventory release"
+git commit -m "Update Inventory workshop release message" -- microservices/inventory/app.py
+git push origin main
+git rev-parse HEAD
+```
 
-@sequence id=recovery-sequence title="order-02 · the same reservation across two attempts"
-| actor web | Checkout browser | frontend | source:browserretry |
-| actor nginx | NGINX | frontend | source:gateway |
-| actor order-service | Orders | backend | source:http |
+**Show.** Open the successful **publish** job in GitHub Actions. Find the same full commit SHA as an Inventory image tag on Docker Hub. With a prepared release, show its successful run and use its SHA in the next command.
+
+```bash title="Pull and replace only Inventory"
+HUB_USER="your-dockerhub-namespace"
+NEW_SHA="full-commit-sha-from-the-successful-publish-job"
+
+docker compose -f compose.yaml -f - up \
+  --no-deps --no-build --pull always --wait inventory <<EOF
+services:
+  inventory:
+    image: ${HUB_USER}/workshop-inventory:${NEW_SHA}
+EOF
+
+ORDERS_AFTER="$(docker compose ps -q orders)"
+printf 'Orders before: %s\nOrders after:  %s\n' "$ORDERS_BEFORE" "$ORDERS_AFTER"
+```
+
+**Show.** Point to the matching Orders IDs. Click **Refresh inventory** and show **Workshop v2**, the new SHA and CAP stock still at **8**.
+
+Place **release-01** for **1** to show **Confirmed** and stock **7**.
+
+**Say.** “I pulled the image published by GitHub Actions and replaced only Inventory. Orders kept running and the Inventory volume preserved stock.”
+
+If the publish is still running, pull the prepared v2 image. If neither image is ready, continue on the healthy version and place **release-01** so the timeout demo starts at **7**. Inventory replacement can briefly affect checkout requests.
+
+## Show the timeout after commit · Slide 9 {#timeout}
+
+@sequence id=recovery-sequence title="The first attempt and retry for order-02"
+| actor web | Checkout browser | frontend | source:modes |
+| actor order-service | Orders | backend | source:adapter |
 | actor inv-service | Inventory | backend | source:delay |
-| actor stock-db | Inventory SQLite | database | source:invdb |
-| phase | First attempt · stock 7 → 5 |
-| web | nginx | POST checkout · delay on | emphasis |
-| nginx | order-service | POST /checkout |
-| order-service | inv-service | POST /reservations + traceparent | emphasis |
-| inv-service | stock-db | Commit reservation · CAP 7 → 5 |
+| actor stock-db | Inventory SQLite | database | source:corestock |
+| phase | First attempt · CAP 7 → 5 |
+| web | order-service | Checkout with simulated delay | emphasis |
+| order-service | inv-service | POST /reservations |
+| inv-service | stock-db | Commit reservation |
 | stock-db | inv-service | Commit complete | return |
-| order-service | nginx | After 0.5 s · 504 Pending | return |
-| nginx | web | 504 Pending | return |
-| phase | Retry same order · stock stays 5 |
-| web | nginx | POST same payload · delay off | emphasis |
-| nginx | order-service | POST /checkout |
+| order-service | web | Deadline reached · 504 Pending | return |
+| phase | Retry same order · CAP stays 5 |
+| web | order-service | Retry same payload | emphasis |
 | order-service | inv-service | POST /reservations |
 | inv-service | stock-db | Read saved decision |
 | stock-db | inv-service | Reserved | return |
-| inv-service | order-service | 200 · reserved decision | return |
-| order-service | nginx | Save status · 200 Confirmed | return |
-| nginx | web | 200 Confirmed | return |
+| inv-service | order-service | 200 · stored decision | return |
+| order-service | web | 200 Confirmed | return |
 
-@steps id=recovery-steps
-| pending-step | Orders | Write Pending before calling Inventory. The adapter stops waiting at 0.5 seconds and returns HTTP 504. Orders keeps Pending. | recovery-sequence | order-service |
-| commit-step | Inventory | Commit the two-unit reservation before delaying the reply by 1.5 seconds. The trace ID ties `reservation_committed` to `inventory_call_timed_out`. | recovery-sequence | inv-service |
-| retry-step | Checkout browser | Click Retry same order. The browser resends `order-02`, CAP and quantity two without the delay flag. The retry creates a new trace ID. | recovery-sequence | web |
-| replay-step | Inventory SQLite | Inventory reads the decision saved under the same order ID and payload. Orders confirms the checkout and stock stays at 5. | recovery-sequence | stock-db |
+**Do.** In **Microservices** mode, place **order-02** for **2** with **Simulate a timeout after reservation** checked.
 
-The 0.5 s deadline and 1.5 s delay are configured demo values. The checkout UI refreshes stock through the separate Inventory GET path.[](source:deadline)[](source:delay)[](source:stockui)[](source:traceparent)
+**Show.** Point to **Pending**, **HTTP 504** and CAP stock **7 → 5**. Inventory is running and serving stock reads. Orders gives up after **0.5 s** while Inventory delays the reply **1.5 s** after committing.[](source:deadline)[](source:delay)[](source:refresh)
 
-## 5. What the contract checks prove {#contract}
+```bash title="Find the two events for the order"
+docker compose logs inventory orders | grep order-02
+```
 
-| Case | Expected response | Inventory effect |
-| --- | --- | --- |
-| New order with enough stock | HTTP 200, `reserved` | Decrement stock and save the decision |
-| Same order ID and payload | HTTP 200, stored decision | Preserve stock |
-| New order with insufficient stock | HTTP 200, `declined` | Save the decline and preserve stock |
-| Same ID with a different SKU or quantity | HTTP 409, `order_id_conflict` | Preserve stock and the original decision |
+Point to `reservation_committed` and `inventory_call_timed_out` with the same trace ID.[](source:adapter)[](source:delay)
 
-The four checks use the separate CONTRACT SKU so the CAP demo keeps its final count.[](source:checks)[](source:invdb)
+**Say.** “Orders stopped waiting for the reply. The trace shows that Inventory had already committed the reservation.”
 
-## 6. When is the split worth it? {#decision}
+## Retry the same order · Slide 10 {#recovery}
 
-| Design | What the audience should consider |
-| --- | --- |
-| Modular monolith | One release works when both teams can ship together. The local call stays in one process. |
-| Synchronous HTTP in this demo | Inventory can ship alone. Checkout still waits and must recover when a reservation result is uncertain. |
-| Message-based checkout | A proposal could return Pending immediately and confirm later when a reservation result arrives. |
-| Saga compensation | A proposal could release the reservation if a later payment fails. |
-| CQRS read model | A proposal could serve order status from a separate read model that may briefly lag. |
+**Do.** Click **Retry same order**. The page sends the same **order-02**, CAP and quantity **2**, with the simulated delay off.[](source:retry)
 
-What release constraint would justify the recovery work on your project, and who would own a pending order?
+**Show.** The result changes to **Confirmed**, **HTTP 200**. CAP stock stays at **5**.
+
+**Say.** “Inventory recognizes this order ID and payload and returns the decision it saved. Orders can now confirm the checkout without taking two more units.”[](source:corestock)[](source:coreorder)
+
+```bash title="Run the reservation contract checks"
+docker compose exec -T orders python3 inventory-lab/lab.py \
+  --inventory-url http://inventory:8766 contract
+```
+
+Show four passes covering reservation, replay, insufficient stock and conflicting reuse of an order ID. The command uses the **CONTRACT** SKU, so CAP stays at **5**.[](source:contract)
+
+## Close the demo · Slides 12–13 {#decision}
+
+For the optional patterns demo, run this from the project root:
+
+```bash title="Show Saga and CQRS with fresh data"
+python3 inventory-lab/patterns_demo.py
+```
+
+**Show Saga.** The reservation takes CAP stock from **10 to 8**. A simulated payment decline triggers compensation, restoring stock to **10**.[](source:patterns)
+
+**Show CQRS.** The write model says **canceled**. The status query says **pending** until it applies the cancellation event, then reads **canceled**.[](source:patterns)
+
+**Say.** “A circuit breaker could stop sending new requests when Inventory keeps failing. We would still need a way to learn what happened to orders that already timed out.”
+
+Ask the audience what release constraint would justify the additional recovery work and who would own a pending checkout.
+
+## Rehearsal checks {#checklist}
+
+- [ ] Start with 10 CAP units in each mode and select Monolith before sharing.
+- [ ] Confirm order-01 for two units in each mode. Each mode ends at 8.
+- [ ] Verify that only Inventory changes and that release-01 takes stock to 7.
+- [ ] Show order-02 pending with HTTP 504 and the shared trace ID.
+- [ ] Retry order-02. Show HTTP 200 and CAP stock still at 5.

@@ -15,7 +15,7 @@ if not __package__:
 from workshop_core.common import DATA, RESET_ENABLED, Handler, LocalServer, Span, load_openapi
 from workshop_core.inventory import Inventory
 
-DEMO_RELEASE_NOTE = "Workshop v1"
+DEMO_RELEASE_NOTE = "Workshop v2"
 
 
 def serve(port, release, host="127.0.0.1"):
