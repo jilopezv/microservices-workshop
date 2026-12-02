@@ -48,7 +48,7 @@ Choose a **Checkout mode**, click **Reset demo data**, and confirm. This clears 
 
 Through the gateway, send a JSON body of `{"confirm":true}` to `POST /api/monolith/reset` or `POST /api/orders/reset`. Orders calls Inventory's service endpoint at `POST /reset` and clears its own orders after Inventory confirms the reset. If that call fails with an uncertain outcome, retry the reset to resume checkout.
 
-Local Compose enables reset by default. Set `WORKSHOP_RESET_ENABLED=0` before starting Compose to disable it. A standalone Python service must start with `WORKSHOP_RESET_ENABLED=1` to accept a reset. Both Orders and Inventory images need reset support for the microservices reset.
+The Inventory, Orders and monolith images enable reset by default, so containers started with Compose, `docker run` or the Kubernetes manifests accept it. Set `WORKSHOP_RESET_ENABLED=0` before starting Compose, or pass `-e WORKSHOP_RESET_ENABLED=0` to `docker run`, to disable it. A standalone Python service must start with `WORKSHOP_RESET_ENABLED=1` to accept a reset. Both Orders and Inventory images need reset support for the microservices reset.
 
 ## API documentation
 

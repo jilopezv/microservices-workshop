@@ -3,7 +3,8 @@ FROM python:3.13-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     LAB_DATA_DIR=/data \
-    LAB_TRACE_STDOUT=1
+    LAB_TRACE_STDOUT=1 \
+    WORKSHOP_RESET_ENABLED=1
 
 WORKDIR /app
 COPY workshop_core/__init__.py workshop_core/common.py workshop_core/orders.py ./workshop_core/
